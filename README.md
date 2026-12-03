@@ -1,5 +1,5 @@
 # Zeptonite
-Zeptonite is a powerful and lightweight mod loader made in Kotlin made to try easing the modding experience while also being able to run them on Fabric and NeoForge using Xenon
+Zeptonite is a powerful and lightweight mod loader made in Kotlin to ease the modding experience while also being able to run mods on Fabric and NeoForge using Xenon.
 
 ## 1. High-Level Vision & Philosophy
 Zeptonite is a lightweight, zero-Mixin Minecraft modloader, Ahead-of-Time (AOT) mod compiler, and runtime bytecode weaver designed to eliminate Minecraft modding boilerplate (no subclassing obscure vanilla classes like `AbstractChestedHorse`, no `DataFixerUpper` setup, no Mixin JSON configs, and no hand-writing repetitive model/lang JSONs).
@@ -18,8 +18,6 @@ Zeptonite is a lightweight, zero-Mixin Minecraft modloader, Ahead-of-Time (AOT) 
 2. **Xenon (`xenon.jar`):**
    * The lightweight cross-loader bridge mod for **Fabric** and **NeoForge** environments where the standalone `Zeptonite` JVM agent is not used.
    * Reads `.zpt` archives and translates their pre-compiled hooks, registries, and assets into native Fabric or NeoForge APIs.
-3. **SudoNano (`sudonano.zpt`):**
-   * The flagship mod built on Zeptonite (micro-utilities and nano-tech gadgets) serving as the reference implementation.
 
 ---
 
@@ -52,27 +50,27 @@ Inspired by FTC robotics command-based state machines (PedroPathing Ivy), Zepton
 ### C. Human-Readable Source Metadata (`zeptomod.yaml`)
 ```yaml
 mod:
-  id: sudonano
-  name: "SudoNano"
+  id: examplemod
+  name: "ExampleMod"
   version: "0.1.0"
-  description: "Micro-utilities and nano-tech gadgets powered by Zeptonite."
+  description: "My awesome mod."
   authors: ["Vincydoodle"]
   license: "MIT"
-  icon: "assets/sudonano/icon.png"
+  icon: "assets/examplemod/icon.png"
   source:
     platform: modrinth
-    project_id: sudonano
-    url: "https://modrinth.com"
+    project_id: examplemod
+    url: "https://modrinth.com/mod/examplemod"
 
 entrypoint:
-  main: "dev.vincydoodle.sudonano.SudoNano"
-  client: "dev.vincydoodle.sudonano.SudoNanoClient"
+  main: "dev.vincydoodle.examplemod.ExampleMod"
+  client: "dev.vincydoodle.examplemod.ExampleModClient"
 
 # Dependencies list mod IDs only; version constraints are omitted unless explicitly needed as an override
 dependencies:
-  required: [zeptonite]
+  required: [zeptolib]
   optional: [sodium]
-  incompatible: []
+  incompatible: [iris]
 ```
 
 ---
@@ -81,7 +79,7 @@ dependencies:
 Exporting a mod compiles `zeptomod.yaml` and `Entangle` declarations down into a compressed tarball (`<modid>.zpt`, e.g., Zstd-compressed `.tar.zst`) with **zero runtime dependency on the `Entangle` dev library**:
 
 ```text
-sudonano.zpt
+examplemod.zpt
 ├── header.zptb                  # [Entry 0] Flat binary manifest (must be first in tar stream)
 ├── classes/                     # [Entry 1] Stripped, AOT-compiled .class files (e.g. Zpt\$GeneratedHooks)
 └── assets/                      # [Entry 2] Textures, sounds, and pre-baked models/lang
