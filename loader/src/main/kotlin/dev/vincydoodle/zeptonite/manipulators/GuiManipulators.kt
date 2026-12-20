@@ -12,7 +12,7 @@ object MenuManipulators {
     fun titleScreenManipulator(className: String, classfileBuffer: ByteArray): ByteArray? {
         if (className == "net/minecraft/client/gui/screens/TitleScreen") {
             val reader: ClassReader = ClassReader(classfileBuffer)
-            val writer: ClassWriter = ClassWriter(reader, ClassWriter.COMPUTE_FRAMES)
+            val writer: ClassWriter = ClassWriter(reader, ClassWriter.COMPUTE_MAXS)
             val visitor = object : ClassVisitor(Opcodes.ASM9, writer) {
                 override fun visitMethod(
                     access: Int,
