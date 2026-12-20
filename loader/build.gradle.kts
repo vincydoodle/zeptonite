@@ -19,7 +19,7 @@ dependencies {
 }
 
 kotlin {
-    jvmToolchain(27)
+    jvmToolchain(25)
 }
 
 tasks.shadowJar {
@@ -122,13 +122,13 @@ tasks.register<JavaExec>("runClient") {
     dependsOn(shadowTask, "downloadMinecraft")
 
     javaLauncher.set(javaToolchains.launcherFor {
-        languageVersion.set(JavaLanguageVersion.of(27))
+        languageVersion.set(JavaLanguageVersion.of(25))
     })
 
     workingDir = mcDir.apply { mkdirs() }
 
     jvmArgumentProviders.add(CommandLineArgumentProvider {
-        listOf("-javaagent:${shadowTask.get().archiveFile.get().asFile.absolutePath}", "-Xmx2G")
+        listOf("-javaagent:${shadowTask.get().archiveFile.get().asFile.absolutePath}", "-Xmx2G", "-Dzeptonite.color=true")
     })
 
     classpath = files(

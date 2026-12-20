@@ -1,6 +1,6 @@
 package dev.vincydoodle.zeptonite.hooks
 
-import dev.vincydoodle.zeptonite.ZeptoniteValues.VERSION
+import dev.vincydoodle.zeptonite.ZptGlobals.VERSION
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.Screen

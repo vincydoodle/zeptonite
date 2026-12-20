@@ -1,14 +1,31 @@
 package dev.vincydoodle.zeptonite
 
-import dev.vincydoodle.zeptonite.manipulators.MenuManipulators.titleScreenManipulator
+import dev.vincydoodle.zeptonite.ZptGlobals.put
+import dev.vincydoodle.zeptonite.ZptGlobals.zptout
+import dev.vincydoodle.zeptonite.manipulators.BlockManipulator
+import dev.vincydoodle.zeptonite.manipulators.BootstrapManipulator
+import dev.vincydoodle.zeptonite.manipulators.BuiltInManipulators.titleScreenManipulator
+import net.minecraft.resources.Identifier
+import net.minecraft.world.level.block.sounds.BlockSoundSets
+import net.minecraft.world.level.block.state.BlockBehaviour
 import java.lang.instrument.Instrumentation
 object Zeptonite {
 
     @JvmStatic
     fun premain(agentArgs: String?, inst: Instrumentation) {
-        inst.addTransformer(Transformer(
-            ::titleScreenManipulator
-        ))
-        println("[Zeptonite]: Initialized zeptonite")
+        inst.addTransformer(Transformer())
+        Transformer.manipulators += BootstrapManipulator()
+        Transformer.manipulators += titleScreenManipulator
+        zptout.put("Initialized zeptonite")
+    }
+
+    @JvmStatic
+    fun onBootstrap() {
+        Transformer.manipulators += BlockManipulator(
+            Identifier.fromNamespaceAndPath("zeptonite", "cool_block")
+        ) {
+            BlockBehaviour.Properties.of()
+                .sound(BlockSoundSets.BONE_BLOCK)
+        }
     }
 }
