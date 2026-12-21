@@ -1,9 +1,20 @@
 package dev.vincydoodle.zeptonite.manipulators
 
+import dev.vincydoodle.zeptonite.ZptGlobals.VERSION
+import net.minecraft.client.gui.Font
+import net.minecraft.client.gui.GuiGraphicsExtractor
+import net.minecraft.client.gui.screens.Screen
+import net.minecraft.util.ARGB
 import org.objectweb.asm.MethodVisitor
 import org.objectweb.asm.Opcodes
 
 object BuiltInManipulators {
+    @JvmStatic
+    fun titleScreenManipulator(graphics: GuiGraphicsExtractor, screen: Screen, font: Font, widgetFade: Float) {
+        val zeptoniteString: String = "Zeptonite $VERSION"
+        graphics.text(font, zeptoniteString, 2, screen.height - 20, ARGB.white(widgetFade))
+    }
+
     val titleScreenManipulator = SingleMethodManipulator(
         "client/gui/screens/TitleScreen",
         "extractRenderState",
@@ -24,8 +35,8 @@ object BuiltInManipulators {
                     visitVarInsn(Opcodes.FLOAD, 2)
                     visitMethodInsn(
                         Opcodes.INVOKESTATIC,
-                        "dev/vincydoodle/zeptonite/hooks/MenuHooks",
-                        "zeptoniteTitle",
+                        "dev/vincydoodle/zeptonite/manipulators/BuiltInManipulators",
+                        "titleScreenManipulator",
                         "(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/gui/screens/Screen;Lnet/minecraft/client/gui/Font;F)V",
                         false
                     )
