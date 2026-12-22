@@ -1,18 +1,15 @@
 package dev.vincydoodle.zeptonite.manipulators
 
-import dev.vincydoodle.zeptonite.ZptGlobals.injectinfo
+import dev.vincydoodle.zeptonite.ZptGlobals.injectInfo
 import dev.vincydoodle.zeptonite.ZptGlobals.zptout
 import net.minecraft.core.Registry
 import net.minecraft.core.registries.BuiltInRegistries
-import net.minecraft.core.registries.Registries
 import net.minecraft.references.BlockItemId
-import net.minecraft.resources.Identifier
-import net.minecraft.resources.ResourceKey
 import net.minecraft.world.item.BlockItem
 import net.minecraft.world.item.Item
 import net.minecraft.world.level.block.Block
+import net.minecraft.world.level.block.sounds.BlockSoundSets
 import net.minecraft.world.level.block.state.BlockBehaviour
-import net.minecraft.world.level.block.state.BlockState
 import org.objectweb.asm.ClassReader
 import org.objectweb.asm.ClassVisitor
 import org.objectweb.asm.ClassWriter
@@ -21,26 +18,35 @@ import org.objectweb.asm.Handle
 import org.objectweb.asm.MethodVisitor
 import org.objectweb.asm.Opcodes
 import org.objectweb.asm.Type
-import kotlin.reflect.KClass
+
+interface ZptBlock {
+    fun create(): BlockBehaviour.Properties
+}
+
+object CoolBlockProperties: ZptBlock {
+    override fun create(): BlockBehaviour.Properties {
+        return BlockBehaviour.Properties.of()
+            .strength(1.0f)
+            .sound(BlockSoundSets.BONE_BLOCK)
+    }
+}
 
 class BlockManipulator(
-    val id: Identifier,
-    val type: KClass<out Block> = Block::class,
-    val autoBlockItem: Boolean = true,
-    blockProperties: () -> BlockBehaviour.Properties = { BlockBehaviour.Properties.of() }
-): Manipulator("world/level/block/Blocks", "references/BlockItemIds", "world/item/Items") {
-
-    val properties = blockProperties().setId(ResourceKey.create(Registries.BLOCK, id))
-    val internalBlockName: String = "${id.namespace}_${id.path}".uppercase()
-    val internalClassName: String
-        get() = type.java.name.replace('.', '/')
+    val namespace: String,
+    val name: String,
+    val propertiesClass: String = "",
+    blockClassPath: String = "net.minecraft.world.level.block.Block",
+    val autoBlockItem: Boolean = true
+): Manipulator(listOf("net.minecraft.world.level.block.Blocks", "net.minecraft.references.BlockItemIds")) {
+    val internalBlockName: String = "${namespace}_${name}".uppercase()
+    val internalClassName: String = blockClassPath.replace('.', '/')
 
     companion object {
-        private val registeredBlocks: MutableList<BlockManipulator> = mutableListOf<BlockManipulator>()
-
         @JvmStatic
-        fun getProperties(index: Int): BlockBehaviour.Properties {
-            return registeredBlocks[index].properties
+        fun getProperties(className: String): BlockBehaviour.Properties {
+            val factoryClass = Class.forName(className, true, BlockManipulator::class.java.classLoader)
+            val instance = factoryClass.getField("INSTANCE").get(null)
+            return factoryClass.getMethod("create").invoke(instance) as BlockBehaviour.Properties
         }
 
         @JvmStatic
@@ -59,12 +65,7 @@ class BlockManipulator(
         }
     }
 
-    private val blockIndex: Int = synchronized(registeredBlocks) {
-        registeredBlocks.add(this)
-        registeredBlocks.lastIndex
-    }
-
-    override fun entangle(className: String, classfileBuffer: ByteArray): ByteArray? {
+    override fun manipulate(className: String, classfileBuffer: ByteArray): ByteArray? {
         when (className) {
             "net/minecraft/world/level/block/Blocks" -> {
                 val reader: ClassReader = ClassReader(classfileBuffer)
@@ -125,13 +126,13 @@ class BlockManipulator(
                                             Type.getType($$"(Lnet/minecraft/world/level/block/state/BlockBehaviour$Properties;)Lnet/minecraft/world/level/block/Block;")
                                         )
 
-                                        // Start construct block properties
-                                        mv.visitLdcInsn(blockIndex)
+                                        // Construct block properties
+                                        mv.visitLdcInsn(propertiesClass)
                                         mv.visitMethodInsn(
                                             Opcodes.INVOKESTATIC,
                                             "dev/vincydoodle/zeptonite/manipulators/BlockManipulator",
                                             "getProperties",
-                                            $$"(I)Lnet/minecraft/world/level/block/state/BlockBehaviour$Properties;",
+                                            $$"(Ljava/lang/String;)Lnet/minecraft/world/level/block/state/BlockBehaviour$Properties;",
                                             false
                                         )
 
@@ -178,7 +179,7 @@ class BlockManipulator(
                                                 "(Lnet/minecraft/references/BlockItemId;Lnet/minecraft/world/level/block/Block;)V",
                                                 false
                                             )
-                                            zptout.injectinfo("$internalBlockName(BlockItem)@Items")
+                                            zptout.injectInfo("$internalBlockName(BlockItem)@Items")
                                         }
                                     }
                                     super.visitInsn(opcode)
@@ -200,7 +201,7 @@ class BlockManipulator(
                             throw IllegalStateException(
                                 buildString {
                                     append("Cannot inject block '$internalBlockName' into Blocks because a block with that name already exists.")
-                                    append(" (Attempted by: ${id.namespace})")
+                                    append(" (Attempted by: ${namespace})")
                                 }
                             )
                         }
@@ -210,7 +211,7 @@ class BlockManipulator(
                 }
 
                 reader.accept(visitor, 0)
-                zptout.injectinfo("$internalBlockName@Blocks")
+                zptout.injectInfo("$internalBlockName@Blocks")
                 return writer.toByteArray()
             }
 
@@ -244,8 +245,8 @@ class BlockManipulator(
                                 override fun visitInsn(opcode: Int) {
                                     if (opcode == Opcodes.RETURN) {
                                         // Get block and blockItem Identifier
-                                        mv.visitLdcInsn(id.namespace)
-                                        mv.visitLdcInsn(id.path.lowercase())
+                                        mv.visitLdcInsn(namespace)
+                                        mv.visitLdcInsn(this@BlockManipulator.name.lowercase())
                                         mv.visitMethodInsn(
                                             Opcodes.INVOKESTATIC,
                                             "net/minecraft/resources/Identifier",
@@ -292,7 +293,7 @@ class BlockManipulator(
                             throw IllegalStateException(
                                 buildString {
                                     append("Cannot inject blockItemId '$internalBlockName' into BlockItemIds because an ID with that name already exists.")
-                                    append(" (Attempted by: ${id.namespace})")
+                                    append(" (Attempted by: ${namespace})")
                                 }
                             )
                         }
@@ -302,7 +303,7 @@ class BlockManipulator(
                 }
 
                 reader.accept(visitor, 0)
-                zptout.injectinfo("${id.namespace}:${id.path.lowercase()}@BlockItemIds")
+                zptout.injectInfo("${namespace}:${name.lowercase()}@BlockItemIds")
                 return writer.toByteArray()
             }
             else -> {

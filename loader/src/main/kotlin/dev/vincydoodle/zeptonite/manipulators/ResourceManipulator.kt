@@ -1,7 +1,7 @@
 package dev.vincydoodle.zeptonite.manipulators
 
 import dev.vincydoodle.zeptonite.Zeptonite
-import dev.vincydoodle.zeptonite.ZptGlobals.injectinfo
+import dev.vincydoodle.zeptonite.ZptGlobals.injectInfo
 import dev.vincydoodle.zeptonite.ZptGlobals.zptout
 import net.minecraft.network.chat.Component
 import net.minecraft.server.packs.FilePackResources
@@ -24,7 +24,7 @@ import java.util.Optional
 class ResourceManipulator(
     private val packId: String,
     private val displayName: String
-) : Manipulator("server/packs/repository/PackRepository") {
+) : Manipulator(listOf("net.minecraft.server.packs.repository.PackRepository")) {
 
     companion object {
         @JvmStatic
@@ -68,9 +68,7 @@ class ResourceManipulator(
         }
     }
 
-    override fun entangle(className: String, classfileBuffer: ByteArray): ByteArray? {
-        if (className != "net/minecraft/server/packs/repository/PackRepository") return null
-
+    override fun manipulate(className: String, classfileBuffer: ByteArray): ByteArray? {
         val reader = ClassReader(classfileBuffer)
         val writer = ClassWriter(reader, ClassWriter.COMPUTE_MAXS)
 
@@ -84,12 +82,11 @@ class ResourceManipulator(
             ): MethodVisitor? {
                 val mv = super.visitMethod(access, name, descriptor, signature, exceptions)
 
-                // PackRepository(RepositorySource... sources) compiles to ([Lnet/minecraft/server/packs/repository/RepositorySource;)V
                 if (name == "<init>" && descriptor == "([Lnet/minecraft/server/packs/repository/RepositorySource;)V") {
                     return object : MethodVisitor(Opcodes.ASM9, mv) {
                         override fun visitCode() {
                             super.visitCode()
-                            // Replace local var 1 (sources array) right at the top of the constructor
+                            // Inject mod resources
                             mv.visitVarInsn(Opcodes.ALOAD, 1)
                             mv.visitLdcInsn(packId)
                             mv.visitLdcInsn(displayName)
@@ -109,7 +106,7 @@ class ResourceManipulator(
         }
 
         reader.accept(visitor, 0)
-        zptout.injectinfo("$packId@PackRepository")
+        zptout.injectInfo("$packId@PackRepository")
         return writer.toByteArray()
     }
 }

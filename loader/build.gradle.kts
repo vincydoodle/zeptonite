@@ -2,7 +2,7 @@ import groovy.json.JsonSlurper
 import java.net.URI
 
 plugins {
-    id("com.gradleup.shadow") version "8.3.5"
+    id("com.gradleup.shadow") version "9.6.1"
     kotlin("jvm")
 }
 
@@ -12,8 +12,6 @@ val mcVersion = "26.4"
 dependencies {
     implementation("org.ow2.asm:asm:9.11.1")
     implementation("org.ow2.asm:asm-commons:9.11.1")
-    implementation("at.yawk.lz4:lz4-java:1.15.0")
-    implementation("org.apache.commons:commons-compress:1.28.0")
     compileOnly(fileTree("$mcDir/libraries") { include("**/*.jar") })
     compileOnly(files("$mcDir/versions/$mcVersion/$mcVersion.jar"))
 }
@@ -25,9 +23,10 @@ kotlin {
 tasks.shadowJar {
     archiveBaseName.set("zeptonite")
     archiveClassifier.set("")
+    relocate("org.objectweb.asm", "dev.vincydoodle.zeptonite.shadow.asm")
     manifest {
         attributes(
-            "Premain-Class" to "dev.vincydoodle.zeptonite.Zeptonite",
+            "Main-Class" to "dev.vincydoodle.zeptonite.Zeptonite",
             "Can-Redefine-Classes" to "true",
             "Can-Retransform-Classes" to "true"
         )
@@ -128,19 +127,21 @@ tasks.register<JavaExec>("runClient") {
     workingDir = mcDir.apply { mkdirs() }
 
     jvmArgumentProviders.add(CommandLineArgumentProvider {
-        listOf("-javaagent:${shadowTask.get().archiveFile.get().asFile.absolutePath}", "-Xmx2G", "-Dzeptonite.color=true")
+        listOf("-Xmx2G", "-Dzeptonite.color=true")
     })
 
     classpath = files(
+        shadowTask.get().archiveFile,
         file("$mcDir/versions/$mcVersion/$mcVersion.jar"),
         fileTree("$mcDir/libraries") { include("**/*.jar") }
     )
 
-    mainClass.set("net.minecraft.client.main.Main")
+    mainClass.set("dev.vincydoodle.zeptonite.Zeptonite")
     args(
         "--version", mcVersion,
         "--accessToken", "0",
-        "--assetsDir", "$mcDir/assets"
+        "--assetsDir", "$mcDir/assets",
+        "--username", "zeptodev"
     )
     argumentProviders.add(CommandLineArgumentProvider {
         val savedIndex = file("$mcDir/versions/$mcVersion/asset_index.txt").readText().trim()

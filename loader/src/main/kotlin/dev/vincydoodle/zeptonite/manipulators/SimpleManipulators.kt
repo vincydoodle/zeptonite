@@ -1,6 +1,6 @@
 package dev.vincydoodle.zeptonite.manipulators
 
-import dev.vincydoodle.zeptonite.ZptGlobals.injectinfo
+import dev.vincydoodle.zeptonite.ZptGlobals.injectInfo
 import dev.vincydoodle.zeptonite.ZptGlobals.zptout
 import org.objectweb.asm.ClassReader
 import org.objectweb.asm.ClassVisitor
@@ -12,12 +12,13 @@ class SingleMethodManipulator(
     targetClass: String,
     val targetMethod: String,
     val methodDescriptor: String,
+    val writerOverride: ((ClassReader) -> ClassWriter)? = null,
     private val customVisitor: (MethodVisitor) -> MethodVisitor
-) : Manipulator(targetClass) {
-    override fun entangle(className: String, classfileBuffer: ByteArray): ByteArray? {
-        if (className == "net/minecraft/${targetClass[0]}") {
+) : Manipulator(listOf(targetClass)) {
+    override fun manipulate(className: String, classfileBuffer: ByteArray): ByteArray? {
+        if (className == targetClasses[0]) {
             val reader = ClassReader(classfileBuffer)
-            val writer = ClassWriter(reader, ClassWriter.COMPUTE_MAXS)
+            val writer = writerOverride?.invoke(reader) ?: ClassWriter(reader, ClassWriter.COMPUTE_MAXS)
             val visitor = object : ClassVisitor(Opcodes.ASM9, writer) {
                 override fun visitMethod(
                     access: Int,
@@ -35,7 +36,7 @@ class SingleMethodManipulator(
             }
 
             reader.accept(visitor, 0)
-            zptout.injectinfo("$targetMethod@${targetClass[0]}")
+            zptout.injectInfo("$targetMethod@${targetClasses[0]}")
             return writer.toByteArray()
         } else {
             return null
