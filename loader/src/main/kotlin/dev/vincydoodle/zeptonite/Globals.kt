@@ -21,9 +21,9 @@ object ZptGlobals {
 
     // Global Values and Variables
     const val VERSION: String = "0.1a"
-    // 0 for vanilla Minecraft, 1 for Fabric, 2 for NeoForge
     @JvmStatic lateinit var entanglementEngine: EntanglementEngine
-    @JvmStatic var withFabric: Boolean = false
+    @JvmStatic val blockPropertiesMap: MutableMap<String, String> = mutableMapOf()
+    @JvmStatic var withFabric: Boolean = false // 0 for vanilla Minecraft, 1 for Fabric, 2 for NeoForge
     @JvmStatic val modFiles: MutableList<File> = mutableListOf()
     @JvmStatic val modMetadatas: MutableList<ModDetection.ModMetadata> = mutableListOf()
     @JvmStatic lateinit var modClassLoader: URLClassLoader

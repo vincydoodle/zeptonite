@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "name": "Example Mod",
+  "entrypoint": "com.example.mod.Main",
+  "authors": [
+    "Me!"
+  ],
+  "version": "1.0.0",
+  "description": "And example mod written in kotlin for Zeptonite",
+  "dependencies": {
+    "zeptonite": "0.1a"
+  },
+  "environment": "*",
+  "license": "MIT",
+  "icon": "pack.png"
+}

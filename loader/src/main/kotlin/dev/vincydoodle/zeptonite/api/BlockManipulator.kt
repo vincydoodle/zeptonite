@@ -1,6 +1,8 @@
 package dev.vincydoodle.zeptonite.api
 
+import dev.vincydoodle.zeptonite.ZptGlobals.blockPropertiesMap
 import dev.vincydoodle.zeptonite.ZptGlobals.injectInfo
+import dev.vincydoodle.zeptonite.ZptGlobals.modClassLoader
 import dev.vincydoodle.zeptonite.ZptGlobals.zptout
 import io.github.classgraph.ClassGraph
 import io.github.classgraph.MethodInfo
@@ -30,7 +32,7 @@ annotation class EntangleBlockProperties(
 
 private val MethodInfo.isValidBlockProperties: Boolean
     get() = parameterInfo.isEmpty() &&
-            typeSignatureOrTypeDescriptor.resultType.toString() == BlockBehaviour.Properties::class.java.name &&
+            typeSignatureOrTypeDescriptor.resultType.toString() == $$"net.minecraft.world.level.block.state.BlockBehaviour$Properties" &&
             (isStatic || classInfo.hasDeclaredField("INSTANCE"))
 
 fun scanBlockProperties(jarFiles: List<File>) {
@@ -47,7 +49,6 @@ fun scanBlockProperties(jarFiles: List<File>) {
         .ignoreClassVisibility()
         .ignoreMethodVisibility()
         .ignoreFieldVisibility()
-        .addClassLoader(BlockBehaviour.Properties::class.java.classLoader)
         .overrideClasspath(jarFiles)
         .scan()
         .use { scanResult ->
@@ -63,13 +64,13 @@ fun scanBlockProperties(jarFiles: List<File>) {
                     val key = "${params.getValue("namespace")}:${params.getValue("name")}"
                     val callType = if (methodInfo.isStatic) "STATIC" else "OBJECT"
 
-                    BlockManipulator.propertiesMap[key] = "$callType:${classInfo.name}$${methodInfo.name}"
+                    blockPropertiesMap[key] = "$callType:${classInfo.name}$${methodInfo.name}"
                 }
             }
         }
 }
 
-class BlockManipulator(
+class BlockManipulator @JvmOverloads constructor(
     val namespace: String,
     val name: String,
     blockClassPath: String = "net.minecraft.world.level.block.Block",
@@ -79,24 +80,25 @@ class BlockManipulator(
     val internalClassName: String = blockClassPath.replace('.', '/')
 
     companion object {
-        @JvmStatic val propertiesMap: MutableMap<String, String> = mutableMapOf()
 
         @Suppress("unused")
         @JvmStatic
         fun getProperties(target: String): BlockBehaviour.Properties {
-            val splitIndex = target.lastIndexOf('$')
-            require(splitIndex != -1) { "Invalid property target format: '$target'" }
+            val typeSplit = target.indexOf(':')
+            val memberSplit = target.lastIndexOf('$')
+            require(typeSplit != -1 && memberSplit != -1) { "Invalid property target format: '$target'" }
 
-            val className = target.take(splitIndex)
-            val fieldName = target.substring(splitIndex + 1)
+            val callType = target.take(typeSplit)
+            val className = target.substring(typeSplit + 1, memberSplit)
+            val methodName = target.substring(memberSplit + 1)
 
-            val loader = Thread.currentThread().contextClassLoader ?: BlockManipulator::class.java.classLoader
-            val ownerClass = Class.forName(className, true, loader)
-            val field = ownerClass.getDeclaredField(fieldName).apply {
-                isAccessible = true
-            }
+            val ownerClass = Class.forName(className, true, modClassLoader)
+            val method = ownerClass.getDeclaredMethod(methodName).apply { isAccessible = true }
+            val instance = if (callType == "OBJECT") {
+                ownerClass.getDeclaredField("INSTANCE").apply { isAccessible = true }.get(null)
+            } else null
 
-            return field.get(null) as BlockBehaviour.Properties
+            return method.invoke(instance) as BlockBehaviour.Properties
         }
 
         @Suppress("unused")
@@ -179,8 +181,8 @@ class BlockManipulator(
                                         )
 
                                         // Construct block properties
-                                        if (propertiesMap.containsKey("$namespace:${this@BlockManipulator.name}")) {
-                                            mv.visitLdcInsn(propertiesMap["$namespace:${this@BlockManipulator.name}"])
+                                        if (blockPropertiesMap.containsKey("$namespace:${this@BlockManipulator.name}")) {
+                                            mv.visitLdcInsn(blockPropertiesMap["$namespace:${this@BlockManipulator.name}"])
                                             mv.visitMethodInsn(
                                                 Opcodes.INVOKESTATIC,
                                                 "dev/vincydoodle/zeptonite/api/BlockManipulator",

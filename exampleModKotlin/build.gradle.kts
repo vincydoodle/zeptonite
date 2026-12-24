@@ -2,7 +2,7 @@ import groovy.json.JsonSlurper
 import java.net.URI
 
 plugins {
-    kotlin("jvm")
+    kotlin("jvm") version "2.5.0"
 }
 
 val mcDir = file("../minecraftdata/")

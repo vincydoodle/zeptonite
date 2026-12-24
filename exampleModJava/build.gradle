@@ -1,0 +1,142 @@
+import groovy.json.JsonSlurper
+
+plugins {
+    id 'java'
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+}
+
+def mcDir = file('../minecraftdata/')
+def mcVersion = '26.4'
+def zeptoniteJar = file('../loader/build/libs/zeptonite.jar')
+
+dependencies {
+    compileOnly fileTree(dir: "$mcDir/libraries", include: ['**/*.jar'])
+    compileOnly files("$mcDir/versions/$mcVersion/${mcVersion}.jar")
+    compileOnly files(zeptoniteJar)
+}
+
+def copyModToModsDir = tasks.register('copyModToModsDir', Copy) {
+    description = 'Install mod'
+    from tasks.named('jar').flatMap { it.archiveFile }
+    into file("$mcDir/mods")
+}
+
+tasks.register('downloadMinecraft') {
+    group = 'zeptonite'
+    description = 'Downloads and caches the Minecraft client jar, libraries, and assets'
+
+    doLast {
+        def slurper = new JsonSlurper()
+        def fetchJson = { String url ->
+            return slurper.parse(new URI(url).toURL())
+        }
+        def downloadIfMissing = { String url, File dest, boolean quiet = false ->
+            if (dest.exists()) return
+            dest.parentFile.mkdirs()
+            if (!quiet) println "[Zeptonite] Downloading ${dest.name}..."
+            new URI(url).toURL().withInputStream { input ->
+                dest.withOutputStream { output -> output << input }
+            }
+        }
+
+        def manifestUrl = 'https://piston-meta.mojang.com/mc/game/version_manifest_v2.json'
+        def manifest = fetchJson(manifestUrl)
+        def targetEntry = manifest.versions.find { it.id == mcVersion }
+        if (!targetEntry) {
+            throw new GradleException("Minecraft version '$mcVersion' not found in Mojang manifest!")
+        }
+
+        def versionJson = fetchJson(targetEntry.url)
+
+        def clientInfo = versionJson.downloads.client
+        downloadIfMissing(
+                clientInfo.url,
+                file("$mcDir/versions/$mcVersion/${mcVersion}.jar")
+        )
+
+        versionJson.libraries.each { lib ->
+            if (lib.rules != null) {
+                boolean allowed = false
+                lib.rules.each { rule ->
+                    if (rule.os == null || rule.os.name == 'linux') {
+                        allowed = (rule.action == 'allow')
+                    }
+                }
+                if (!allowed) return
+            }
+            def artifact = lib.downloads?.artifact
+            if (!artifact) return
+            downloadIfMissing(artifact.url, file("$mcDir/libraries/${artifact.path}"))
+        }
+
+        def assetIndex = versionJson.assetIndex
+        def assetId = assetIndex.id
+        def indexFile = file("$mcDir/assets/indexes/${assetId}.json")
+        downloadIfMissing(assetIndex.url, indexFile)
+        file("$mcDir/versions/$mcVersion/asset_index.txt").text = assetId
+
+        println '[Zeptonite] Verifying/downloading asset objects...'
+        def indexData = slurper.parse(indexFile)
+        int downloadedCount = 0
+        indexData.objects.each { name, info ->
+            String hash = info.hash
+            String prefix = hash.substring(0, 2)
+            File objFile = file("$mcDir/assets/objects/$prefix/$hash")
+            if (!objFile.exists()) {
+                downloadIfMissing(
+                        "https://resources.download.minecraft.net/$prefix/$hash",
+                        objFile,
+                        true
+                )
+                downloadedCount++
+                if (downloadedCount % 250 == 0) {
+                    println "[Zeptonite] Downloaded $downloadedCount asset files..."
+                }
+            }
+        }
+
+        println "[Zeptonite] Minecraft $mcVersion ready! (assetIndex = $assetId, new assets = $downloadedCount)"
+    }
+}
+
+tasks.register('runClient', JavaExec) {
+    description = 'Runs the Minecraft client through Zeptonite'
+    group = 'zeptonite'
+    dependsOn ':loader:shadowJar', copyModToModsDir, 'downloadMinecraft'
+
+    javaLauncher = javaToolchains.launcherFor {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+
+    workingDir = mcDir
+    doFirst {
+        mcDir.mkdirs()
+    }
+
+    jvmArgumentProviders.add({
+        ['-Xmx2G', '-Dzeptonite.color=true']
+    } as CommandLineArgumentProvider)
+
+    classpath = files(
+            zeptoniteJar,
+            file("$mcDir/versions/$mcVersion/${mcVersion}.jar"),
+            fileTree(dir: "$mcDir/libraries", include: ['**/*.jar'])
+    )
+
+    mainClass = 'dev.vincydoodle.zeptonite.Zeptonite'
+    args(
+            '--version', mcVersion,
+            '--accessToken', '0',
+            '--assetsDir', "$mcDir/assets",
+            '--username', 'zeptodev'
+    )
+    argumentProviders.add({
+        def savedIndex = file("$mcDir/versions/$mcVersion/asset_index.txt").text.trim()
+        ['--assetIndex', savedIndex]
+    } as CommandLineArgumentProvider)
+}

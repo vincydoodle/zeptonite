@@ -8,7 +8,7 @@ import org.objectweb.asm.ClassWriter
 import org.objectweb.asm.MethodVisitor
 import org.objectweb.asm.Opcodes
 
-class SingleMethodManipulator(
+class SingleMethodManipulator @JvmOverloads constructor(
     targetClass: String,
     val targetMethod: String,
     val methodDescriptor: String,
