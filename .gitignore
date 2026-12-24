@@ -30,3 +30,6 @@ replay_pid*
 /build/
 
 /minecraftdata/
+/exampleModJava/build/
+/exampleModKotlin/build/
+/loader/build/
