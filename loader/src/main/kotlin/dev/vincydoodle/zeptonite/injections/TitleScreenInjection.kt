@@ -1,7 +1,7 @@
 package dev.vincydoodle.zeptonite.injections
 
 import dev.vincydoodle.zeptonite.ZptGlobals.VERSION
-import dev.vincydoodle.zeptonite.manipulators.SingleMethodManipulator
+import dev.vincydoodle.zeptonite.api.SingleMethodManipulator
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.Screen

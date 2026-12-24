@@ -3,7 +3,7 @@ package dev.vincydoodle.zeptonite
 import dev.vincydoodle.zeptonite.ZptGlobals.withFabric
 import dev.vincydoodle.zeptonite.ZptGlobals.putDebug
 import dev.vincydoodle.zeptonite.ZptGlobals.zptout
-import dev.vincydoodle.zeptonite.manipulators.Manipulator
+import dev.vincydoodle.zeptonite.api.Manipulator
 import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.net.URL
@@ -40,10 +40,11 @@ object Manipulators {
     }
 }
 
-class Entanglement(urls: Array<URL>, parent: ClassLoader): URLClassLoader(urls, parent) {
+class EntanglementEngine(urls: Array<URL>, parent: ClassLoader): URLClassLoader(urls, parent) {
     fun manipulateByteArray(path: String, overrideBytes: ByteArray? = null): ByteArray? {
-        var zeptoBytes = overrideBytes?: (super.getResourceAsStream("${path}.class")?.use { it.readBytes() }
+        var zeptoBytes = overrideBytes?: (super.findResource("$path.class")?.openStream()?.use { it.readBytes() }
             ?: return null)
+
         for (manipulator in Manipulators.map[path]?: listOf<Manipulator>().toList()) {
             zeptoBytes = manipulator.manipulate(path, zeptoBytes)?: zeptoBytes
         }
@@ -73,12 +74,13 @@ class Entanglement(urls: Array<URL>, parent: ClassLoader): URLClassLoader(urls, 
             definePackage(pkg, null, null, null, null, null, null, null)
         }
 
-        val jarKey = resUrl.file.substringBefore("!/")
+        val jarKey = resUrl.toString().substringBefore("!/")
         val domain = domainCache.computeIfAbsent(jarKey) {
             val jarUrl = if (resUrl.protocol == "jar") {
-                java.net.URI(jarKey).toURL()
+                (resUrl.openConnection() as? java.net.JarURLConnection)?.jarFileURL ?: resUrl
             } else {
-                java.net.URI(resUrl.toString().removeSuffix("$path.class")).toURL()
+                @Suppress("DEPRECATION")
+                URL(resUrl.toString().removeSuffix("$path.class"))
             }
             java.security.ProtectionDomain(java.security.CodeSource(jarUrl, null as Array<java.security.CodeSigner>?), null)
         }
@@ -91,9 +93,12 @@ class Entanglement(urls: Array<URL>, parent: ClassLoader): URLClassLoader(urls, 
             "dev.vincydoodle.zeptonite.Manipulators",
             "dev.vincydoodle.zeptonite.Entanglement",
             "dev.vincydoodle.zeptonite.ZptGlobals",
-            "dev.vincydoodle.zeptonite.manipulators.Manipulator"
+            "dev.vincydoodle.zeptonite.ModDetection",
+            $$"dev.vincydoodle.zeptonite.ModDetection$ModMetadata",
+            "dev.vincydoodle.zeptonite.api.Manipulator"
         )
     }
+
 
     override fun loadClass(name: String, resolve: Boolean): Class<*> {
         if (name in sharedLoaderClasses ||

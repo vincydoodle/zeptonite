@@ -1,6 +1,6 @@
 package dev.vincydoodle.zeptonite.injections
 
-import dev.vincydoodle.zeptonite.manipulators.SingleMethodManipulator
+import dev.vincydoodle.zeptonite.api.SingleMethodManipulator
 import org.objectweb.asm.ClassWriter
 import org.objectweb.asm.MethodVisitor
 import org.objectweb.asm.Opcodes
@@ -10,7 +10,7 @@ val fabricKnotInjection = SingleMethodManipulator(
     "getRawClassByteArray",
     "(Ljava/lang/String;Z)[B",
     { reader ->
-        object : ClassWriter(reader, ClassWriter.COMPUTE_FRAMES) {
+        object : ClassWriter(reader, COMPUTE_FRAMES) {
             override fun getClassLoader(): ClassLoader =
                 Thread.currentThread().contextClassLoader
         }

@@ -1,4 +1,4 @@
-package dev.vincydoodle.zeptonite.manipulators
+package dev.vincydoodle.zeptonite.api
 
 import dev.vincydoodle.zeptonite.ZptGlobals.injectInfo
 import dev.vincydoodle.zeptonite.ZptGlobals.zptout

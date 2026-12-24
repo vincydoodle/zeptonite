@@ -1,4 +1,4 @@
-package dev.vincydoodle.zeptonite.manipulators
+package dev.vincydoodle.zeptonite.api
 
 import dev.vincydoodle.zeptonite.Zeptonite
 import dev.vincydoodle.zeptonite.ZptGlobals.injectInfo
@@ -18,23 +18,35 @@ import org.objectweb.asm.ClassWriter
 import org.objectweb.asm.MethodVisitor
 import org.objectweb.asm.Opcodes
 import java.nio.file.Files
+import java.nio.file.Path
 import java.nio.file.Paths
 import java.util.Optional
 
-class ResourceManipulator(
+class ResourceManipulator @JvmOverloads constructor(
     private val packId: String,
-    private val displayName: String
+    private val displayName: String,
+    private val modJarPath: Path = detectCallerJar()
 ) : Manipulator(listOf("net.minecraft.server.packs.repository.PackRepository")) {
 
     companion object {
+        private fun detectCallerJar(): Path {
+            val callerClass = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE).walk { frames ->
+                frames.map { it.declaringClass }
+                    .filter { it != ResourceManipulator::class.java && it != Companion::class.java }
+                    .findFirst()
+                    .orElse(Zeptonite::class.java)
+            }
+            return Paths.get(callerClass!!.protectionDomain.codeSource.location.toURI())
+        }
+
         @JvmStatic
         fun appendZeptoniteSource(
             sources: Array<RepositorySource>,
             packId: String,
-            displayName: String
+            displayName: String,
+            jarPathStr: String
         ): Array<RepositorySource> {
-            val codeUri = Zeptonite::class.java.protectionDomain.codeSource.location.toURI()
-            val modPath = Paths.get(codeUri)
+            val modPath = Paths.get(jarPathStr)
 
             val customSource = RepositorySource { consumer ->
                 val locationInfo = PackLocationInfo(
@@ -85,16 +97,15 @@ class ResourceManipulator(
                 if (name == "<init>" && descriptor == "([Lnet/minecraft/server/packs/repository/RepositorySource;)V") {
                     return object : MethodVisitor(Opcodes.ASM9, mv) {
                         override fun visitCode() {
-                            super.visitCode()
-                            // Inject mod resources
                             mv.visitVarInsn(Opcodes.ALOAD, 1)
                             mv.visitLdcInsn(packId)
                             mv.visitLdcInsn(displayName)
+                            mv.visitLdcInsn(modJarPath.toAbsolutePath().toString())
                             mv.visitMethodInsn(
                                 Opcodes.INVOKESTATIC,
-                                "dev/vincydoodle/zeptonite/manipulators/ResourceManipulator",
+                                "dev/vincydoodle/zeptonite/api/ResourceManipulator",
                                 "appendZeptoniteSource",
-                                "([Lnet/minecraft/server/packs/repository/RepositorySource;Ljava/lang/String;Ljava/lang/String;)[Lnet/minecraft/server/packs/repository/RepositorySource;",
+                                "([Lnet/minecraft/server/packs/repository/RepositorySource;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)[Lnet/minecraft/server/packs/repository/RepositorySource;",
                                 false
                             )
                             mv.visitVarInsn(Opcodes.ASTORE, 1)

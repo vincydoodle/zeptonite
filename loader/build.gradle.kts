@@ -12,6 +12,7 @@ val mcVersion = "26.4"
 dependencies {
     implementation("org.ow2.asm:asm:9.11.1")
     implementation("org.ow2.asm:asm-commons:9.11.1")
+    implementation("io.github.classgraph:classgraph:4.8.201")
     compileOnly(fileTree("$mcDir/libraries") { include("**/*.jar") })
     compileOnly(files("$mcDir/versions/$mcVersion/$mcVersion.jar"))
 }

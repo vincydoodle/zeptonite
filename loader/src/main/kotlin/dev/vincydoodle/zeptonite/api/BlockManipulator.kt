@@ -1,14 +1,15 @@
-package dev.vincydoodle.zeptonite.manipulators
+package dev.vincydoodle.zeptonite.api
 
 import dev.vincydoodle.zeptonite.ZptGlobals.injectInfo
 import dev.vincydoodle.zeptonite.ZptGlobals.zptout
+import io.github.classgraph.ClassGraph
+import io.github.classgraph.MethodInfo
 import net.minecraft.core.Registry
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.references.BlockItemId
 import net.minecraft.world.item.BlockItem
 import net.minecraft.world.item.Item
 import net.minecraft.world.level.block.Block
-import net.minecraft.world.level.block.sounds.BlockSoundSets
 import net.minecraft.world.level.block.state.BlockBehaviour
 import org.objectweb.asm.ClassReader
 import org.objectweb.asm.ClassVisitor
@@ -18,23 +19,59 @@ import org.objectweb.asm.Handle
 import org.objectweb.asm.MethodVisitor
 import org.objectweb.asm.Opcodes
 import org.objectweb.asm.Type
+import java.io.File
 
-interface ZptBlock {
-    fun create(): BlockBehaviour.Properties
-}
+@Target(AnnotationTarget.FUNCTION)
+@Retention(AnnotationRetention.BINARY)
+annotation class EntangleBlockProperties(
+    @Suppress("unused") val namespace: String,
+    @Suppress("unused") val name: String
+)
 
-object CoolBlockProperties: ZptBlock {
-    override fun create(): BlockBehaviour.Properties {
-        return BlockBehaviour.Properties.of()
-            .strength(1.0f)
-            .sound(BlockSoundSets.BONE_BLOCK)
-    }
+private val MethodInfo.isValidBlockProperties: Boolean
+    get() = parameterInfo.isEmpty() &&
+            typeSignatureOrTypeDescriptor.resultType.toString() == BlockBehaviour.Properties::class.java.name &&
+            (isStatic || classInfo.hasDeclaredField("INSTANCE"))
+
+fun scanBlockProperties(jarFiles: List<File>) {
+    if (jarFiles.isEmpty()) return
+
+    val annotationName = EntangleBlockProperties::class.java.name
+
+    ClassGraph()
+        .enableAnnotationInfo()
+        .enableClassInfo()
+        .enableMethodInfo()
+        .enableFieldInfo()
+        .enableExternalClasses()
+        .ignoreClassVisibility()
+        .ignoreMethodVisibility()
+        .ignoreFieldVisibility()
+        .addClassLoader(BlockBehaviour.Properties::class.java.classLoader)
+        .overrideClasspath(jarFiles)
+        .scan()
+        .use { scanResult ->
+            for (classInfo in scanResult.getClassesWithMethodAnnotation(annotationName)) {
+                for (methodInfo in classInfo.methodInfo) {
+                    val annotationInfo = methodInfo.getAnnotationInfo(annotationName) ?: continue
+
+                    require(methodInfo.isValidBlockProperties) {
+                        "Function '${classInfo.name}.${methodInfo.name}()' must be a top-level function or inside an object, with no parameters, returning BlockBehaviour.Properties."
+                    }
+
+                    val params = annotationInfo.parameterValues
+                    val key = "${params.getValue("namespace")}:${params.getValue("name")}"
+                    val callType = if (methodInfo.isStatic) "STATIC" else "OBJECT"
+
+                    BlockManipulator.propertiesMap[key] = "$callType:${classInfo.name}$${methodInfo.name}"
+                }
+            }
+        }
 }
 
 class BlockManipulator(
     val namespace: String,
     val name: String,
-    val propertiesClass: String = "",
     blockClassPath: String = "net.minecraft.world.level.block.Block",
     val autoBlockItem: Boolean = true
 ): Manipulator(listOf("net.minecraft.world.level.block.Blocks", "net.minecraft.references.BlockItemIds")) {
@@ -42,13 +79,27 @@ class BlockManipulator(
     val internalClassName: String = blockClassPath.replace('.', '/')
 
     companion object {
+        @JvmStatic val propertiesMap: MutableMap<String, String> = mutableMapOf()
+
+        @Suppress("unused")
         @JvmStatic
-        fun getProperties(className: String): BlockBehaviour.Properties {
-            val factoryClass = Class.forName(className, true, BlockManipulator::class.java.classLoader)
-            val instance = factoryClass.getField("INSTANCE").get(null)
-            return factoryClass.getMethod("create").invoke(instance) as BlockBehaviour.Properties
+        fun getProperties(target: String): BlockBehaviour.Properties {
+            val splitIndex = target.lastIndexOf('$')
+            require(splitIndex != -1) { "Invalid property target format: '$target'" }
+
+            val className = target.take(splitIndex)
+            val fieldName = target.substring(splitIndex + 1)
+
+            val loader = Thread.currentThread().contextClassLoader ?: BlockManipulator::class.java.classLoader
+            val ownerClass = Class.forName(className, true, loader)
+            val field = ownerClass.getDeclaredField(fieldName).apply {
+                isAccessible = true
+            }
+
+            return field.get(null) as BlockBehaviour.Properties
         }
 
+        @Suppress("unused")
         @JvmStatic
         fun registerBlockstates(block: Block) {
             block.stateDefinition.possibleStates.forEach {
@@ -57,6 +108,7 @@ class BlockManipulator(
             }
         }
 
+        @Suppress("unused")
         @JvmStatic
         fun registerAutoBlockItem(id: BlockItemId, block: Block) {
             val item = BlockItem(block, Item.Properties().setId(id.item()).useBlockDescriptionPrefix())
@@ -127,15 +179,24 @@ class BlockManipulator(
                                         )
 
                                         // Construct block properties
-                                        mv.visitLdcInsn(propertiesClass)
-                                        mv.visitMethodInsn(
-                                            Opcodes.INVOKESTATIC,
-                                            "dev/vincydoodle/zeptonite/manipulators/BlockManipulator",
-                                            "getProperties",
-                                            $$"(Ljava/lang/String;)Lnet/minecraft/world/level/block/state/BlockBehaviour$Properties;",
-                                            false
-                                        )
-
+                                        if (propertiesMap.containsKey("$namespace:${this@BlockManipulator.name}")) {
+                                            mv.visitLdcInsn(propertiesMap["$namespace:${this@BlockManipulator.name}"])
+                                            mv.visitMethodInsn(
+                                                Opcodes.INVOKESTATIC,
+                                                "dev/vincydoodle/zeptonite/api/BlockManipulator",
+                                                "getProperties",
+                                                $$"(Ljava/lang/String;)Lnet/minecraft/world/level/block/state/BlockBehaviour$Properties;",
+                                                false
+                                            )
+                                        } else {
+                                            mv.visitMethodInsn(
+                                                Opcodes.INVOKESTATIC,
+                                                $$"net/minecraft/world/level/block/state/BlockBehaviour$Properties",
+                                                "of",
+                                                $$"()Lnet/minecraft/world/level/block/state/BlockBehaviour$Properties;",
+                                                false
+                                            )
+                                        }
                                         // Register block to Minecraft
                                         mv.visitMethodInsn(
                                             Opcodes.INVOKESTATIC,
@@ -162,7 +223,7 @@ class BlockManipulator(
                                         )
                                         mv.visitMethodInsn(
                                             Opcodes.INVOKESTATIC,
-                                            "dev/vincydoodle/zeptonite/manipulators/BlockManipulator",
+                                            "dev/vincydoodle/zeptonite/api/BlockManipulator",
                                             "registerBlockstates",
                                             "(Lnet/minecraft/world/level/block/Block;)V",
                                             false
@@ -174,7 +235,7 @@ class BlockManipulator(
                                             mv.visitFieldInsn(Opcodes.GETSTATIC, "net/minecraft/world/level/block/Blocks", internalBlockName, "Lnet/minecraft/world/level/block/Block;")
                                             mv.visitMethodInsn(
                                                 Opcodes.INVOKESTATIC,
-                                                "dev/vincydoodle/zeptonite/manipulators/BlockManipulator",
+                                                "dev/vincydoodle/zeptonite/api/BlockManipulator",
                                                 "registerAutoBlockItem",
                                                 "(Lnet/minecraft/references/BlockItemId;Lnet/minecraft/world/level/block/Block;)V",
                                                 false

@@ -1,8 +1,7 @@
-package dev.vincydoodle.zeptonite.manipulators
+package dev.vincydoodle.zeptonite.api
 
 import dev.vincydoodle.zeptonite.ZptGlobals.injectInfo
 import dev.vincydoodle.zeptonite.ZptGlobals.zptout
-import net.minecraft.resources.Identifier
 import org.objectweb.asm.ClassReader
 import org.objectweb.asm.ClassVisitor
 import org.objectweb.asm.ClassWriter
@@ -11,9 +10,10 @@ import org.objectweb.asm.MethodVisitor
 import org.objectweb.asm.Opcodes
 
 class BlockItemManipulator(
-    val id: Identifier
+    val namespace: String,
+    name: String
 ): Manipulator(listOf("net.minecraft.world.item.Items")) {
-    val internalBlockName: String = "${id.namespace}_${id.path}".uppercase()
+    val internalBlockName: String = "${namespace}_${name}".uppercase()
 
     override fun manipulate(className: String, classfileBuffer: ByteArray): ByteArray? {
         val reader: ClassReader = ClassReader(classfileBuffer)
@@ -95,7 +95,7 @@ class BlockItemManipulator(
                     throw IllegalStateException(
                         buildString {
                             append("Cannot inject blockItem '$internalBlockName' into Items because a item with that name already exists.")
-                            append(" (Attempted by: ${id.namespace})")
+                            append(" (Attempted by: ${namespace})")
                         }
                     )
                 }

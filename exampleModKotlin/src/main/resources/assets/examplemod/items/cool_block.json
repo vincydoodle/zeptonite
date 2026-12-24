@@ -1,6 +1,6 @@
 {
   "model": {
     "type": "minecraft:model",
-    "model": "zeptonite:block/cool_block"
+    "model": "examplemod:block/cool_block"
   }
 }
