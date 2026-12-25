@@ -1,5 +1,6 @@
 package dev.vincydoodle.zeptonite
 
+import dev.vincydoodle.zeptonite.ModDetection.addFabricMetadata
 import dev.vincydoodle.zeptonite.ModDetection.findZeptoniteMods
 import dev.vincydoodle.zeptonite.ModDetection.readModMetadata
 import dev.vincydoodle.zeptonite.ZptGlobals.entanglementEngine
@@ -7,7 +8,6 @@ import dev.vincydoodle.zeptonite.ZptGlobals.modFiles
 import dev.vincydoodle.zeptonite.ZptGlobals.modMetadatas
 import dev.vincydoodle.zeptonite.ZptGlobals.withFabric
 import dev.vincydoodle.zeptonite.ZptGlobals.put
-import dev.vincydoodle.zeptonite.ZptGlobals.putDebug
 import dev.vincydoodle.zeptonite.ZptGlobals.putWarn
 import dev.vincydoodle.zeptonite.ZptGlobals.zptout
 import dev.vincydoodle.zeptonite.api.scanBlockClasses
@@ -16,7 +16,6 @@ import dev.vincydoodle.zeptonite.injections.titleScreenInjection
 import dev.vincydoodle.zeptonite.api.scanBlockProperties
 import java.io.File
 import java.net.URL
-import java.net.URLClassLoader
 import java.nio.file.Path
 import java.nio.file.Paths
 
@@ -87,6 +86,9 @@ object Zeptonite {
         val mainClassPath: String = if (withFabric) {
             zptout.put("Fabric present, entangling with KnotClient")
             Manipulators.register(fabricKnotInjection)
+            modFiles.forEach {
+                addFabricMetadata(it)
+            }
             "net.fabricmc.loader.impl.launch.knot.KnotClient"
         } else  {
             zptout.put("Entangling with Minecraft")

@@ -142,7 +142,7 @@ class BlockManipulator @JvmOverloads constructor(
             val className = target.substring(typeSplit + 1, memberSplit)
             val methodName = target.substring(memberSplit + 1)
 
-            val ownerClass = Class.forName(className, true, entanglementEngine)
+            val ownerClass = Class.forName(className, true, BlockManipulator::class.java.classLoader)
             val method = ownerClass.getDeclaredMethod(methodName).apply { isAccessible = true }
             val instance = if (callType == "OBJECT") {
                 ownerClass.getDeclaredField("INSTANCE").apply { isAccessible = true }.get(null)

@@ -98,4 +98,48 @@ object ModDetection {
 
         ZptGlobals.modMetadatas.add(mod)
     }
+
+    @JvmStatic
+    fun addFabricMetadata(modFile: File) {
+        java.util.zip.ZipFile(modFile).use { zip ->
+            if (zip.getEntry("fabric.mod.json") != null) return
+        }
+
+        val tempJar = File(modFile.parentFile, "${modFile.name}.tmp")
+        val fabricJson = """
+        {
+          "schemaVersion": 1,
+          "id": "${"zpt_" + modFile.nameWithoutExtension
+            .lowercase()
+            .replace(Regex("[^a-z0-9_-]"), "_")
+        }",
+          "version": "1.0.0",
+          "name": "Zeptonite Mod",
+          "description": "Loaded via Zeptonite",
+          "custom": {
+            "modmenu": {
+              "badges": ["library"]
+            }
+          }
+        }
+    """.trimIndent().toByteArray(Charsets.UTF_8)
+
+        java.util.zip.ZipInputStream(modFile.inputStream().buffered()).use { zin ->
+            java.util.zip.ZipOutputStream(tempJar.outputStream().buffered()).use { zout ->
+                var entry = zin.nextEntry
+                while (entry != null) {
+                    zout.putNextEntry(java.util.zip.ZipEntry(entry.name))
+                    zin.copyTo(zout)
+                    zout.closeEntry()
+                    entry = zin.nextEntry
+                }
+                zout.putNextEntry(java.util.zip.ZipEntry("fabric.mod.json"))
+                zout.write(fabricJson)
+                zout.closeEntry()
+            }
+        }
+
+        tempJar.copyTo(modFile, overwrite = true)
+        tempJar.delete()
+    }
 }
