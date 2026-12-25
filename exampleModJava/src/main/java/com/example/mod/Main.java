@@ -1,6 +1,5 @@
 package com.example.mod;
 
-import com.example.mod.ModBlocks;
 import dev.vincydoodle.zeptonite.Manipulators;
 import dev.vincydoodle.zeptonite.api.ResourceManipulator;
 

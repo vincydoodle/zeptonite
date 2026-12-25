@@ -3,7 +3,6 @@ package dev.vincydoodle.zeptonite
 import dev.vincydoodle.zeptonite.ModDetection.findZeptoniteMods
 import dev.vincydoodle.zeptonite.ModDetection.readModMetadata
 import dev.vincydoodle.zeptonite.ZptGlobals.entanglementEngine
-import dev.vincydoodle.zeptonite.ZptGlobals.modClassLoader
 import dev.vincydoodle.zeptonite.ZptGlobals.modFiles
 import dev.vincydoodle.zeptonite.ZptGlobals.modMetadatas
 import dev.vincydoodle.zeptonite.ZptGlobals.withFabric
@@ -11,6 +10,7 @@ import dev.vincydoodle.zeptonite.ZptGlobals.put
 import dev.vincydoodle.zeptonite.ZptGlobals.putDebug
 import dev.vincydoodle.zeptonite.ZptGlobals.putWarn
 import dev.vincydoodle.zeptonite.ZptGlobals.zptout
+import dev.vincydoodle.zeptonite.api.scanBlockClasses
 import dev.vincydoodle.zeptonite.injections.fabricKnotInjection
 import dev.vincydoodle.zeptonite.injections.titleScreenInjection
 import dev.vincydoodle.zeptonite.api.scanBlockProperties
@@ -64,25 +64,21 @@ object Zeptonite {
 
         // Register mods and manipulators
         zptout.put("Registering ${modFiles.size} mod" + if (modFiles.size > 1) "s" else "")
-        modClassLoader = URLClassLoader(
-            modMetadatas.map { it.jarFile.toURI().toURL() }.toTypedArray(),
-            entanglementEngine
-        )
-        scanBlockProperties(
-            modFiles + System.getProperty("java.class.path")
-            .split(File.pathSeparator)
-            .filter { it.isNotBlank() && !it.contains("minecraftdata") }
-            .map { File(it) }
-        )
+        scanBlockProperties(modFiles)
+        scanBlockClasses(modFiles)
 
         Manipulators.register(titleScreenInjection)
 
-        modMetadatas.forEach { data ->
-            val modClass = Class.forName(data.entryPoint, true, modClassLoader)
+        modMetadatas.forEach {
+            entanglementEngine.addModJar(it.jarFile.toURI().toURL())
+        }
 
+        modMetadatas.forEach { data ->
+            val modClass = Class.forName(data.entryPoint, true, entanglementEngine)
             modClass.fields.find { field -> field.name == "INSTANCE" }?.get(null)
                 ?: modClass.getDeclaredConstructor().newInstance()
         }
+
 
         // Check for fabric
         withFabric = entanglementEngine.findResource("net/fabricmc/loader/impl/launch/knot/KnotClient.class") != null
@@ -97,7 +93,7 @@ object Zeptonite {
             "net.minecraft.client.main.Main"
         }
 
-        // Acually boot minecraft
+        // Actually boot minecraft
         val mainClass: Class<*> = entanglementEngine.loadClass(mainClassPath)
         val mainMethod = mainClass.getMethod("main", Array<String>::class.java)
         zptout.put("Initialized Zeptonite")

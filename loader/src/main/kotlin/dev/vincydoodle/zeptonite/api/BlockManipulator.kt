@@ -1,10 +1,12 @@
 package dev.vincydoodle.zeptonite.api
 
+import dev.vincydoodle.zeptonite.ZptGlobals.blockClassesMap
 import dev.vincydoodle.zeptonite.ZptGlobals.blockPropertiesMap
+import dev.vincydoodle.zeptonite.ZptGlobals.entanglementEngine
 import dev.vincydoodle.zeptonite.ZptGlobals.injectInfo
-import dev.vincydoodle.zeptonite.ZptGlobals.modClassLoader
 import dev.vincydoodle.zeptonite.ZptGlobals.zptout
 import io.github.classgraph.ClassGraph
+import io.github.classgraph.ClassInfo
 import io.github.classgraph.MethodInfo
 import net.minecraft.core.Registry
 import net.minecraft.core.registries.BuiltInRegistries
@@ -30,10 +32,28 @@ annotation class EntangleBlockProperties(
     @Suppress("unused") val name: String
 )
 
+@Target(AnnotationTarget.CLASS)
+@Retention(AnnotationRetention.BINARY)
+annotation class EntangleBlockClass(
+    @Suppress("unused") val namespace: String,
+    @Suppress("unused") val name: String
+)
+
 private val MethodInfo.isValidBlockProperties: Boolean
     get() = parameterInfo.isEmpty() &&
             typeSignatureOrTypeDescriptor.resultType.toString() == $$"net.minecraft.world.level.block.state.BlockBehaviour$Properties" &&
             (isStatic || classInfo.hasDeclaredField("INSTANCE"))
+
+private val ClassInfo.isValidBlockClass: Boolean
+    get() = !isAbstract &&
+            !isInterface &&
+            (!isInnerClass || isStatic) &&
+            extendsSuperclass("net.minecraft.world.level.block.Block") &&
+            declaredConstructorInfo.any { ctor ->
+                !ctor.isPrivate &&
+                        ctor.parameterInfo.size == 1 &&
+                        ctor.parameterInfo[0].typeSignatureOrTypeDescriptor.toString() == $$"net.minecraft.world.level.block.state.BlockBehaviour$Properties"
+            }
 
 fun scanBlockProperties(jarFiles: List<File>) {
     if (jarFiles.isEmpty()) return
@@ -57,7 +77,7 @@ fun scanBlockProperties(jarFiles: List<File>) {
                     val annotationInfo = methodInfo.getAnnotationInfo(annotationName) ?: continue
 
                     require(methodInfo.isValidBlockProperties) {
-                        "Function '${classInfo.name}.${methodInfo.name}()' must be a top-level function or inside an object, with no parameters, returning BlockBehaviour.Properties."
+                        "Function '${classInfo.name}.${methodInfo.name}()' must return a BlockBehavior.Property."
                     }
 
                     val params = annotationInfo.parameterValues
@@ -70,14 +90,44 @@ fun scanBlockProperties(jarFiles: List<File>) {
         }
 }
 
+fun scanBlockClasses(jarFiles: List<File>) {
+    if (jarFiles.isEmpty()) return
+
+    val annotationName = EntangleBlockClass::class.java.name
+
+    ClassGraph()
+        .enableAnnotationInfo()
+        .enableClassInfo()
+        .enableMethodInfo()
+        .enableExternalClasses()
+        .ignoreClassVisibility()
+        .ignoreMethodVisibility()
+        .overrideClasspath(jarFiles)
+        .scan()
+        .use { scanResult ->
+            for (classInfo in scanResult.getClassesWithAnnotation(annotationName)) {
+                val annotationInfo = classInfo.getAnnotationInfo(annotationName) ?: continue
+
+                require(classInfo.isValidBlockClass) {
+                    "Class '${classInfo.name}' must be a Block class."
+                }
+
+                val params = annotationInfo.parameterValues
+                val key = "${params.getValue("namespace")}:${params.getValue("name")}"
+
+                blockClassesMap[key] = classInfo.name
+            }
+        }
+}
+
+
 class BlockManipulator @JvmOverloads constructor(
     val namespace: String,
     val name: String,
-    blockClassPath: String = "net.minecraft.world.level.block.Block",
     val autoBlockItem: Boolean = true
 ): Manipulator(listOf("net.minecraft.world.level.block.Blocks", "net.minecraft.references.BlockItemIds")) {
     val internalBlockName: String = "${namespace}_${name}".uppercase()
-    val internalClassName: String = blockClassPath.replace('.', '/')
+    val internalClassName: String = (blockClassesMap["$namespace:$name"]?: "net.minecraft.world.level.block.Block").replace('.', '/')
 
     companion object {
 
@@ -92,7 +142,7 @@ class BlockManipulator @JvmOverloads constructor(
             val className = target.substring(typeSplit + 1, memberSplit)
             val methodName = target.substring(memberSplit + 1)
 
-            val ownerClass = Class.forName(className, true, modClassLoader)
+            val ownerClass = Class.forName(className, true, entanglementEngine)
             val method = ownerClass.getDeclaredMethod(methodName).apply { isAccessible = true }
             val instance = if (callType == "OBJECT") {
                 ownerClass.getDeclaredField("INSTANCE").apply { isAccessible = true }.get(null)

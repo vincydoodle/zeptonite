@@ -41,6 +41,10 @@ object Manipulators {
 }
 
 class EntanglementEngine(urls: Array<URL>, parent: ClassLoader): URLClassLoader(urls, parent) {
+    fun addModJar(url: URL) {
+        addURL(url)
+    }
+
     fun manipulateByteArray(path: String, overrideBytes: ByteArray? = null): ByteArray? {
         var zeptoBytes = overrideBytes?: (super.findResource("$path.class")?.openStream()?.use { it.readBytes() }
             ?: return null)

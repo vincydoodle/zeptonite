@@ -36,7 +36,7 @@ tasks.register("downloadMinecraft") {
         fun downloadIfMissing(url: String, dest: File, quiet: Boolean = false) {
             if (dest.exists()) return
             dest.parentFile.mkdirs()
-            if (!quiet) println("[Zeptonite] Downloading ${dest.name}...")
+            if (!quiet) println("[Zeptonite(BUILD)]: Downloading ${dest.name}...")
             URI(url).toURL().openStream().use { input ->
                 dest.outputStream().use { output -> input.copyTo(output) }
             }
@@ -82,7 +82,7 @@ tasks.register("downloadMinecraft") {
         downloadIfMissing(assetIndex["url"] as String, indexFile)
         file("$mcDir/versions/$mcVersion/asset_index.txt").writeText(assetId)
 
-        println("[Zeptonite] Verifying/downloading asset objects...")
+        println("[Zeptonite(BUILD)]: Verifying/downloading asset objects...")
         val indexData = slurper.parse(indexFile) as Map<*, *>
         val objects = indexData["objects"] as Map<String, Map<*, *>>
         var downloadedCount = 0
@@ -98,12 +98,12 @@ tasks.register("downloadMinecraft") {
                 )
                 downloadedCount++
                 if (downloadedCount % 250 == 0) {
-                    println("[Zeptonite] Downloaded $downloadedCount asset files...")
+                    println("[Zeptonite(BUILD)]: Downloaded $downloadedCount asset files...")
                 }
             }
         }
 
-        println("[Zeptonite] Minecraft $mcVersion ready! (assetIndex = $assetId, new assets = $downloadedCount)")
+        println("[Zeptonite(BUILD)]: Minecraft $mcVersion ready! (assetIndex = $assetId, new assets = $downloadedCount)")
     }
 }
 
