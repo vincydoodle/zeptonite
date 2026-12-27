@@ -68,7 +68,7 @@ class EntanglementEngine(urls: Array<URL>, parent: ClassLoader): URLClassLoader(
         val jarKey = resUrl.toString().substringBefore("!/")
         val domain = domainCache.computeIfAbsent(jarKey) {
             val jarUrl = if (resUrl.protocol == "jar") {
-                (resUrl.openConnection() as? java.net.JarURLConnection)?.jarFileURL ?: resUrl
+                (resUrl.openConnection() as? java.net.JarURLConnection)?.jarFileURL?: resUrl
             } else {
                 @Suppress("DEPRECATION")
                 URL(resUrl.toString().removeSuffix("$path.class"))

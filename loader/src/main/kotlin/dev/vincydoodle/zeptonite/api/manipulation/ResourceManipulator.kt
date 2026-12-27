@@ -4,6 +4,7 @@ import dev.vincydoodle.zeptonite.McPaths
 import dev.vincydoodle.zeptonite.McPaths.desc
 import dev.vincydoodle.zeptonite.Zeptonite
 import dev.vincydoodle.zeptonite.ZptGlobals.injectInfo
+import dev.vincydoodle.zeptonite.ZptGlobals.withFabric
 import dev.vincydoodle.zeptonite.ZptGlobals.zptout
 import net.minecraft.network.chat.Component
 import net.minecraft.server.packs.FilePackResources
@@ -29,7 +30,6 @@ class ResourceManipulator @JvmOverloads constructor(
     private val displayName: String,
     private val modJarPath: Path = detectCallerJar()
 ) : Manipulator(listOf(McPaths.PACK_REPO)) {
-
     companion object {
         @JvmStatic
         private fun detectCallerJar(): Path {
@@ -85,6 +85,8 @@ class ResourceManipulator @JvmOverloads constructor(
     }
 
     override fun manipulate(className: String, classfileBuffer: ByteArray): ByteArray? {
+        if (withFabric) return null
+
         val reader = ClassReader(classfileBuffer)
         val writer = ClassWriter(reader, ClassWriter.COMPUTE_MAXS)
 

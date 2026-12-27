@@ -25,7 +25,7 @@ open class MethodManipulator @JvmOverloads constructor(
         if (matchingMethods.isEmpty()) return null
 
         val reader = ClassReader(classfileBuffer)
-        val writer = writerOverride?.invoke(reader) ?: ClassWriter(reader, ClassWriter.COMPUTE_MAXS)
+        val writer = writerOverride?.invoke(reader)?: ClassWriter(reader, ClassWriter.COMPUTE_MAXS)
 
         val visitor = object : ClassVisitor(Opcodes.ASM9, writer) {
             override fun visitMethod(
@@ -35,7 +35,7 @@ open class MethodManipulator @JvmOverloads constructor(
                 signature: String?,
                 exceptions: Array<out String>?
             ): MethodVisitor? {
-                val mv = super.visitMethod(access, name, descriptor, signature, exceptions) ?: return null
+                val mv = super.visitMethod(access, name, descriptor, signature, exceptions)?: return null
                 val match = matchingMethods.firstOrNull { it.name == name && it.descriptor == descriptor }
                 return if (match != null) {
                     zptout.injectInfo("${match.name}@${match.superClass}")

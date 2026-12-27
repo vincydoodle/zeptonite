@@ -47,7 +47,7 @@ object ModDetection {
 
     @JvmStatic
     private fun JsonObject.getStringArray(key: String): List<String> =
-        get(key)?.takeIf { it.isJsonArray }?.asJsonArray?.map { it.asString } ?: emptyList()
+        get(key)?.takeIf { it.isJsonArray }?.asJsonArray?.map { it.asString }?: emptyList()
 
     @JvmStatic
     private fun JsonObject.getObjectOrEmpty(key: String): JsonObject =
@@ -73,7 +73,7 @@ object ModDetection {
     fun readModMetadata(jarFile: File) {
         val metadata: JsonObject
         JarFile(jarFile).use { jar ->
-            val jarEntry = jar.getJarEntry("zeptonite.mod.json") ?: return
+            val jarEntry = jar.getJarEntry("zeptonite.mod.json")?: return
             val rawMetadata = jar.getInputStream(jarEntry).bufferedReader().use { it.readText() }
             metadata = JsonParser.parseString(rawMetadata).asJsonObject
         }
@@ -93,11 +93,11 @@ object ModDetection {
             entryPoint = entryPoint,
             version = version,
             authors = metadata.getStringArray("authors"),
-            description = metadata.getStringOrNull("description") ?: "",
+            description = metadata.getStringOrNull("description")?: "",
             dependencies = metadata.getObjectOrEmpty("dependencies").entrySet()
                 .associate { [modId, ver] -> modId to ver.asString },
-            environment = metadata.getStringOrNull("environment") ?: "*",
-            license = metadata.getStringOrNull("license") ?: "All Rights Reserved",
+            environment = metadata.getStringOrNull("environment")?: "*",
+            license = metadata.getStringOrNull("license")?: "All Rights Reserved",
             icon = metadata.getStringOrNull("icon"),
             entanglements = metadata.getStringArray("entanglements"),
             jarFile = jarFile

@@ -1,3 +1,4 @@
+@file:Suppress("UNCHECKED_CAST")
 import groovy.json.JsonSlurper
 import java.net.URI
 
@@ -70,8 +71,8 @@ tasks.register("downloadMinecraft") {
                 }
                 if (!allowed) continue
             }
-            val libDownloads = lib["downloads"] as? Map<*, *> ?: continue
-            val artifact = libDownloads["artifact"] as? Map<*, *> ?: continue
+            val libDownloads = lib["downloads"] as? Map<*, *>?: continue
+            val artifact = libDownloads["artifact"] as? Map<*, *>?: continue
             val path = artifact["path"] as String
             downloadIfMissing(artifact["url"] as String, file("$mcDir/libraries/$path"))
         }

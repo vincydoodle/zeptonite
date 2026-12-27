@@ -70,7 +70,7 @@ fun scanAnnotations(jarFiles: List<File>) {
         .use { scanResult ->
             for (classInfo in scanResult.getClassesWithMethodAnnotation(propsAnnotation)) {
                 for (methodInfo in classInfo.methodInfo) {
-                    val annotationInfo = methodInfo.getAnnotationInfo(propsAnnotation) ?: continue
+                    val annotationInfo = methodInfo.getAnnotationInfo(propsAnnotation)?: continue
                     val key = annotationInfo.toResourceKey()
                     val callType = if (methodInfo.isStatic) "STATIC" else "OBJECT"
                     val target = "$callType:${classInfo.name}$${methodInfo.name}"
@@ -87,7 +87,7 @@ fun scanAnnotations(jarFiles: List<File>) {
             }
 
             for (classInfo in scanResult.getClassesWithAnnotation(classAnnotation)) {
-                val annotationInfo = classInfo.getAnnotationInfo(classAnnotation) ?: continue
+                val annotationInfo = classInfo.getAnnotationInfo(classAnnotation)?: continue
                 val key = annotationInfo.toResourceKey()
 
                 when {

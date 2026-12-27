@@ -18,7 +18,7 @@ public class ModBlocks {
     @WithProperties(namespace = Main.MODID, name = "cool_block")
     public static BlockBehaviour.Properties coolBlockProperties() {
         return BlockBehaviour.Properties.of()
-                .bounceRestitution(0.4f)
+                .bounceRestitution(2.0f)
                 .strength(0.8f)
                 .sound(BlockSoundSets.BONE_BLOCK);
     }

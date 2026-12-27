@@ -25,13 +25,58 @@ import org.objectweb.asm.Opcodes
 import org.objectweb.asm.Type
 import java.lang.reflect.Method
 
+fun BlockManipulator.withProperties(classPath: String): BlockManipulator = apply {
+    val memberSplit = classPath.lastIndexOf('$').takeIf { it != -1 }
+        ?: classPath.lastIndexOf('#').takeIf { it != -1 }
+        ?: classPath.lastIndexOf('.')
+
+    require(memberSplit > 0 && memberSplit < classPath.lastIndex) {
+        $$"Invalid classPath '$$classPath'. It should be like 'com.example.mod.ModBlocks$coolBlockProperties'"
+    }
+
+    val className = classPath.substring(0, memberSplit)
+    val methodName = classPath.substring(memberSplit + 1)
+
+    val ownerClass = Class.forName(className, false, BlockManipulator::class.java.classLoader)
+    val method = ownerClass.getDeclaredMethod(methodName)
+    val callType = if (java.lang.reflect.Modifier.isStatic(method.modifiers)) "STATIC" else "OBJECT"
+
+    blockPropertiesMap[key] = $$"$$callType:$$className$$$methodName"
+}
+
+fun BlockManipulator.asClass(classPath: String): BlockManipulator = apply {
+    val classType = Class.forName(classPath, false, BlockManipulator::class.java.classLoader)
+
+    require(Block::class.java.isAssignableFrom(classType)) {
+        "Class '$classPath' must extend ${McPaths.BLOCK}"
+    }
+
+    val hasValidCtor = runCatching {
+        classType.getDeclaredConstructor(BlockBehaviour.Properties::class.java)
+    }.isSuccess
+
+    require(hasValidCtor) {
+        "Class '$classPath' must take only a BlockBehaviour.Properties"
+    }
+
+    blockClassesMap[key] = classType.name
+}
+
+
 class BlockManipulator @JvmOverloads constructor(
-    val namespace: String,
-    val name: String,
+    modId: String,
+    blockId: String,
     val withBlockItem: Boolean = true
 ): Manipulator(listOf(McPaths.BLOCKS, if (withBlockItem) McPaths.BLOCK_ITEM_IDS else McPaths.BLOCK_IDS)) {
+    val namespace = modId.lowercase()
+    val name = blockId.lowercase()
+    val key = "$namespace:$name"
+
     val internalBlockName: String = (if (ZptGlobals.withFabric) "ZPT_" else "") + "${namespace}_${name}".uppercase()
-    val internalClassName: String = (blockClassesMap["$namespace:$name"]?: McPaths.BLOCK).replace('.', '/')
+    val internalClassName: String by lazy(LazyThreadSafetyMode.NONE) {
+        (blockClassesMap[key]?: McPaths.BLOCK).replace('.', '/')
+    }
+
 
     companion object {
 
@@ -162,8 +207,8 @@ class BlockManipulator @JvmOverloads constructor(
                                         )
 
                                         // Construct block properties
-                                        if (blockPropertiesMap.containsKey("$namespace:${this@BlockManipulator.name}")) {
-                                            mv.visitLdcInsn(blockPropertiesMap["$namespace:${this@BlockManipulator.name}"])
+                                        if (blockPropertiesMap.containsKey(key)) {
+                                            mv.visitLdcInsn(blockPropertiesMap[key])
                                             mv.visitMethodInsn(
                                                 Opcodes.INVOKESTATIC,
                                                 "dev/vincydoodle/zeptonite/api/manipulation/BlockManipulator",
@@ -275,7 +320,7 @@ class BlockManipulator @JvmOverloads constructor(
                         signature: String?,
                         value: Any?
                     ): FieldVisitor? {
-                        existingFields.add(name ?: "")
+                        existingFields.add(name?: "")
                         return super.visitField(access, name, descriptor, signature, value)
                     }
 
@@ -294,7 +339,7 @@ class BlockManipulator @JvmOverloads constructor(
                                     if (opcode == Opcodes.RETURN) {
                                         // Get block and blockItem Identifier
                                         mv.visitLdcInsn(namespace)
-                                        mv.visitLdcInsn(this@BlockManipulator.name.lowercase())
+                                        mv.visitLdcInsn(this@BlockManipulator.name)
                                         mv.visitMethodInsn(
                                             Opcodes.INVOKESTATIC,
                                             McPaths.IDENTIFIER,
@@ -351,7 +396,7 @@ class BlockManipulator @JvmOverloads constructor(
                 }
 
                 reader.accept(visitor, 0)
-                zptout.injectInfo("${namespace}:${name.lowercase()}@BlockItemIds")
+                zptout.injectInfo("${namespace}:${name}@BlockItemIds")
                 return writer.toByteArray()
             }
             McPaths.BLOCK_IDS -> {
@@ -366,7 +411,7 @@ class BlockManipulator @JvmOverloads constructor(
                         signature: String?,
                         value: Any?
                     ): FieldVisitor? {
-                        existingFields.add(name ?: "")
+                        existingFields.add(name?: "")
                         return super.visitField(access, name, descriptor, signature, value)
                     }
 
@@ -391,7 +436,7 @@ class BlockManipulator @JvmOverloads constructor(
                                             McPaths.RESOURCE_KEY.desc()
                                         )
                                         mv.visitLdcInsn(namespace)
-                                        mv.visitLdcInsn(this@BlockManipulator.name.lowercase())
+                                        mv.visitLdcInsn(this@BlockManipulator.name)
                                         mv.visitMethodInsn(
                                             Opcodes.INVOKESTATIC,
                                             McPaths.IDENTIFIER,
@@ -446,7 +491,7 @@ class BlockManipulator @JvmOverloads constructor(
                 }
 
                 reader.accept(visitor, 0)
-                zptout.injectInfo("${namespace}:${name.lowercase()}@BlockIds")
+                zptout.injectInfo("${namespace}:${name}@BlockIds")
                 return writer.toByteArray()
             }
             else -> {

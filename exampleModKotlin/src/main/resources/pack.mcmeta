@@ -1,6 +1,6 @@
 {
   "pack": {
-    "description": "Example Mod Assets",
+    "description": "The Java version of the Zeptonite Example Mod's resources",
     "min_format": 84,
     "max_format": 104
   }

@@ -68,6 +68,7 @@ object Zeptonite {
 
         modMetadatas.forEach {
             entanglementEngine.addModJar(it.jarFile.toURI().toURL())
+            zptout.put("    + ${it.name} (${it.id}) version ${it.version}")
         }
 
         modMetadatas.forEach { data ->
