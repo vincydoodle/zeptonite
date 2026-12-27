@@ -87,7 +87,7 @@ object Zeptonite {
             modMetadatas.forEach {
                 addFabricMetadata(it)
             }
-            McPaths.FABRIC_KNOT
+            McPaths.FABRIC_KNOT.replace("/", ".")
         } else  {
             zptout.put("Entangling with Minecraft")
             "net.minecraft.client.main.Main"
