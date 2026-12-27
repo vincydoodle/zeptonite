@@ -8,6 +8,7 @@ import dev.vincydoodle.zeptonite.ZptGlobals.modFiles
 import dev.vincydoodle.zeptonite.ZptGlobals.modMetadatas
 import dev.vincydoodle.zeptonite.ZptGlobals.withFabric
 import dev.vincydoodle.zeptonite.ZptGlobals.put
+import dev.vincydoodle.zeptonite.ZptGlobals.putDebug
 import dev.vincydoodle.zeptonite.ZptGlobals.putWarn
 import dev.vincydoodle.zeptonite.ZptGlobals.zptout
 import dev.vincydoodle.zeptonite.api.scanAnnotations
@@ -87,6 +88,7 @@ object Zeptonite {
             Manipulators.register(fabricKnotInjection)
             modMetadatas.forEach {
                 addFabricMetadata(it)
+                zptout.putDebug("Made Fabric metadata for ${it.name}")
             }
             McPaths.FABRIC_KNOT.replace("/", ".")
         } else  {
@@ -97,7 +99,6 @@ object Zeptonite {
         // Actually boot minecraft
         val mainClass: Class<*> = entanglementEngine.loadClass(mainClassPath)
         val mainMethod = mainClass.getMethod("main", Array<String>::class.java)
-        zptout.put("Initialized Zeptonite")
         zptout.put("Booting Minecraft")
         try {
             mainMethod.invoke(null, args)

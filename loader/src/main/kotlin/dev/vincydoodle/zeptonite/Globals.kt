@@ -10,14 +10,13 @@ import java.nio.file.Path
 
 object ZptGlobals {
     // Logging
-    @JvmStatic val zptout: PrintStream = PrintStream(FileOutputStream(FileDescriptor.out))
-    @JvmStatic val coloredText: Boolean = System.getProperty("zeptonite.color") == "true" || System.console() != null
-    @JvmStatic fun PrintStream.put(msg: String) = if (coloredText) println("\u001B[96m[Zeptonite(INFO)]: $msg\u001B[0m") else println("[Zeptonite(INFO)]: $msg")
-    @JvmStatic fun PrintStream.putDebug(msg: String) = if (coloredText) println("\u001B[36m[Zeptonite(DEBUG)]: $msg\u001B[0m") else println("[Zeptonite(DEBUG)]: $msg")
-    @JvmStatic fun PrintStream.putWarn(msg: String) = if (coloredText) println("\u001b[33m[Zeptonite(WARN)]: $msg\u001B[0m") else println("[Zeptonite(WARN)]: $msg")
-    @JvmStatic fun PrintStream.putError(msg: String) = if (coloredText) println("\u001B[1;91m[Zeptonite(ERROR)]: $msg\u001B[0m") else println("[Zeptonite(ERROR)]: $msg")
-    @JvmStatic fun PrintStream.injectInfo(thing: String) = zptout.putDebug("Injecting $thing")
-    @JvmStatic fun PrintStream.findClassError(notFoundClass: String) = zptout.putError("Could not find class $notFoundClass")
+    @JvmStatic internal val zptout: PrintStream = PrintStream(FileOutputStream(FileDescriptor.out))
+    @JvmStatic private val coloredText: Boolean = System.getProperty("zeptonite.color") == "true" || System.console() != null
+    @JvmStatic internal fun PrintStream.put(msg: String) = if (coloredText) this.println("\u001B[96m[Zeptonite(INFO)]: $msg\u001B[0m") else this.println("[Zeptonite(INFO)]: $msg")
+    @JvmStatic internal fun PrintStream.putDebug(msg: String) = if (coloredText) this.println("\u001B[36m[Zeptonite(DEBUG)]: $msg\u001B[0m") else this.println("[Zeptonite(DEBUG)]: $msg")
+    @JvmStatic internal fun PrintStream.putWarn(msg: String) = if (coloredText) this.println("\u001b[33m[Zeptonite(WARN)]: $msg\u001B[0m") else this.println("[Zeptonite(WARN)]: $msg")
+    @JvmStatic internal fun PrintStream.putError(msg: String) = if (coloredText) this.println("\u001B[1;91m[Zeptonite(ERROR)]: $msg\u001B[0m") else this.println("[Zeptonite(ERROR)]: $msg")
+    @JvmStatic internal fun PrintStream.injectInfo(thing: String) = zptout.putDebug("Injecting $thing")
 
     // Global Values and Variables
     const val VERSION: String = "0.1a"
@@ -45,7 +44,7 @@ object McPaths {
     const val IDENTIFIER: String = "net/minecraft/resources/Identifier"
     const val RESOURCE_KEY: String = "net/minecraft/resources/ResourceKey"
     const val REGISTRIES: String = "net/minecraft/core/registries/Registries"
-    const val PACK_REPO: String = "net.minecraft.server.packs.repository.PackRepository"
+    const val PACK_REPO: String = "net/minecraft/server/packs/repository/PackRepository"
     const val REPOSITORY_SOURCE: String = "net/minecraft/server/packs/repository/RepositorySource"
     const val FABRIC_KNOT: String = "net/fabricmc/loader/impl/launch/knot/KnotClient"
 
