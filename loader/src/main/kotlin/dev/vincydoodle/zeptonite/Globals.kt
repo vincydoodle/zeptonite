@@ -5,10 +5,10 @@ import java.io.FileDescriptor
 import java.io.FileOutputStream
 import java.io.PrintStream
 import java.net.URLClassLoader
+import java.nio.file.Path
 
 
 object ZptGlobals {
-
     // Logging
     @JvmStatic val zptout: PrintStream = PrintStream(FileOutputStream(FileDescriptor.out))
     @JvmStatic val coloredText: Boolean = System.getProperty("zeptonite.color") == "true" || System.console() != null
@@ -23,8 +23,31 @@ object ZptGlobals {
     const val VERSION: String = "0.1a"
     @JvmStatic lateinit var entanglementEngine: EntanglementEngine
     @JvmStatic val blockPropertiesMap: MutableMap<String, String> = mutableMapOf()
+    @JvmStatic val itemPropertiesMap: MutableMap<String, String> = mutableMapOf()
     @JvmStatic val blockClassesMap: MutableMap<String, String> = mutableMapOf()
+    @JvmStatic val itemClassesMap: MutableMap<String, String> = mutableMapOf()
     @JvmStatic var withFabric: Boolean = false // 0 for vanilla Minecraft, 1 for Fabric, 2 for NeoForge
     @JvmStatic val modFiles: MutableList<File> = mutableListOf()
     @JvmStatic val modMetadatas: MutableList<ModDetection.ModMetadata> = mutableListOf()
+}
+
+object McPaths {
+    const val ITEMS: String = "net/minecraft/world/item/Items"
+    const val ITEM: String = "net/minecraft/world/item/Item"
+    const val ITEM_PROPERTIES: String = $$"net/minecraft/world/item/Item$Properties"
+    const val ITEM_IDS: String = "net/minecraft/references/ItemIds"
+    const val BLOCKS: String = "net/minecraft/world/level/block/Blocks"
+    const val BLOCK: String = "net/minecraft/world/level/block/Block"
+    const val BLOCK_ITEM_IDS: String = "net/minecraft/references/BlockItemIds"
+    const val BLOCK_IDS: String = "net/minecraft/references/BlockIds"
+    const val BLOCK_ITEM_ID: String = "net/minecraft/references/BlockItemId"
+    const val BLOCK_PROPERTIES: String = $$"net/minecraft/world/level/block/state/BlockBehaviour$Properties"
+    const val IDENTIFIER: String = "net/minecraft/resources/Identifier"
+    const val RESOURCE_KEY: String = "net/minecraft/resources/ResourceKey"
+    const val REGISTRIES: String = "net/minecraft/core/registries/Registries"
+    const val PACK_REPO: String = "net.minecraft.server.packs.repository.PackRepository"
+    const val REPOSITORY_SOURCE: String = "net/minecraft/server/packs/repository/RepositorySource"
+    const val FABRIC_KNOT: String = "net/fabricmc/loader/impl/launch/knot/KnotClient"
+
+    @JvmStatic fun String.desc(): String = "L$this;"
 }

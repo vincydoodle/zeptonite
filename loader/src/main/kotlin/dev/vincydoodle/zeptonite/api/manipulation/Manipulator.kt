@@ -1,4 +1,4 @@
-package dev.vincydoodle.zeptonite.api
+package dev.vincydoodle.zeptonite.api.manipulation
 
 abstract class Manipulator(targetClass: List<String>) {
     val targetClasses: List<String> = targetClass

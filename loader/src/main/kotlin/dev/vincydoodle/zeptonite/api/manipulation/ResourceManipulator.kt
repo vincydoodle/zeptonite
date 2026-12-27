@@ -1,5 +1,7 @@
-package dev.vincydoodle.zeptonite.api
+package dev.vincydoodle.zeptonite.api.manipulation
 
+import dev.vincydoodle.zeptonite.McPaths
+import dev.vincydoodle.zeptonite.McPaths.desc
 import dev.vincydoodle.zeptonite.Zeptonite
 import dev.vincydoodle.zeptonite.ZptGlobals.injectInfo
 import dev.vincydoodle.zeptonite.ZptGlobals.zptout
@@ -26,9 +28,10 @@ class ResourceManipulator @JvmOverloads constructor(
     private val packId: String,
     private val displayName: String,
     private val modJarPath: Path = detectCallerJar()
-) : Manipulator(listOf("net.minecraft.server.packs.repository.PackRepository")) {
+) : Manipulator(listOf(McPaths.PACK_REPO)) {
 
     companion object {
+        @JvmStatic
         private fun detectCallerJar(): Path {
             val callerClass = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE).walk { frames ->
                 frames.map { it.declaringClass }
@@ -38,7 +41,8 @@ class ResourceManipulator @JvmOverloads constructor(
             }
             return Paths.get(callerClass!!.protectionDomain.codeSource.location.toURI())
         }
-
+        
+        @Suppress("unused")
         @JvmStatic
         fun appendZeptoniteSource(
             sources: Array<RepositorySource>,
@@ -94,7 +98,7 @@ class ResourceManipulator @JvmOverloads constructor(
             ): MethodVisitor? {
                 val mv = super.visitMethod(access, name, descriptor, signature, exceptions)
 
-                if (name == "<init>" && descriptor == "([Lnet/minecraft/server/packs/repository/RepositorySource;)V") {
+                if (name == "<init>" && descriptor == "([${McPaths.REPOSITORY_SOURCE.desc()})V") {
                     return object : MethodVisitor(Opcodes.ASM9, mv) {
                         override fun visitCode() {
                             mv.visitVarInsn(Opcodes.ALOAD, 1)
@@ -103,9 +107,9 @@ class ResourceManipulator @JvmOverloads constructor(
                             mv.visitLdcInsn(modJarPath.toAbsolutePath().toString())
                             mv.visitMethodInsn(
                                 Opcodes.INVOKESTATIC,
-                                "dev/vincydoodle/zeptonite/api/ResourceManipulator",
+                                "dev/vincydoodle/zeptonite/api/manipulation/ResourceManipulator",
                                 "appendZeptoniteSource",
-                                "([Lnet/minecraft/server/packs/repository/RepositorySource;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)[Lnet/minecraft/server/packs/repository/RepositorySource;",
+                                "([${McPaths.REPOSITORY_SOURCE.desc()}Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)[${McPaths.REPOSITORY_SOURCE.desc()}",
                                 false
                             )
                             mv.visitVarInsn(Opcodes.ASTORE, 1)

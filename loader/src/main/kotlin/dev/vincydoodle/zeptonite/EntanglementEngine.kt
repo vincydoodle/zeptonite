@@ -3,7 +3,7 @@ package dev.vincydoodle.zeptonite
 import dev.vincydoodle.zeptonite.ZptGlobals.withFabric
 import dev.vincydoodle.zeptonite.ZptGlobals.putDebug
 import dev.vincydoodle.zeptonite.ZptGlobals.zptout
-import dev.vincydoodle.zeptonite.api.Manipulator
+import dev.vincydoodle.zeptonite.api.manipulation.Manipulator
 import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.net.URL
@@ -24,19 +24,6 @@ object Manipulators {
                 map.getOrPut(target.replace('.', '/')) { mutableListOf() }.add(m)
             }
         }
-    }
-
-    @JvmStatic
-    fun entangleClassBytes(className: String, bytes: ByteArray?): ByteArray? {
-        if (bytes == null) return null
-        val path = className.replace('.', '/')
-        if (path !in map) return bytes
-
-        var current: ByteArray = bytes
-        for (manipulator in map[path] ?: return bytes) {
-            current = manipulator.manipulate(path, current) ?: current
-        }
-        return current
     }
 }
 
@@ -99,7 +86,8 @@ class EntanglementEngine(urls: Array<URL>, parent: ClassLoader): URLClassLoader(
             "dev.vincydoodle.zeptonite.ZptGlobals",
             "dev.vincydoodle.zeptonite.ModDetection",
             $$"dev.vincydoodle.zeptonite.ModDetection$ModMetadata",
-            "dev.vincydoodle.zeptonite.api.Manipulator"
+            "dev.vincydoodle.zeptonite.api.manipulation.Manipulator",
+            "dev.vincydoodle.zeptonite.injections.FabricKnotInjectionKt"
         )
     }
 

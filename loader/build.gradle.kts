@@ -115,11 +115,18 @@ tasks.register("downloadMinecraft") {
     }
 }
 
+tasks.register<Delete>("clearMods") {
+    group = "zeptonite"
+    description = "Clears all files from the Minecraft mods directory"
+    delete(fileTree("$mcDir/mods"))
+}
+
 tasks.register<JavaExec>("runClient") {
     description = "Runs the Minecraft client through Zeptonite"
     group = "zeptonite"
     val shadowTask = tasks.shadowJar
     dependsOn(shadowTask, "downloadMinecraft")
+    dependsOn(shadowTask, "downloadMinecraft", "clearMods")
 
     javaLauncher.set(javaToolchains.launcherFor {
         languageVersion.set(JavaLanguageVersion.of(25))

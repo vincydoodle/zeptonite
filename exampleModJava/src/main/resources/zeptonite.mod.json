@@ -1,6 +1,7 @@
 {
   "schema_version": 1,
   "name": "Example Mod",
+  "id": "examplemod",
   "entrypoint": "com.example.mod.Main",
   "authors": [
     "Me!"

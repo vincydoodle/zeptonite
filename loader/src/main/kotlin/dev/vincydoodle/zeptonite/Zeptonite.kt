@@ -10,10 +10,9 @@ import dev.vincydoodle.zeptonite.ZptGlobals.withFabric
 import dev.vincydoodle.zeptonite.ZptGlobals.put
 import dev.vincydoodle.zeptonite.ZptGlobals.putWarn
 import dev.vincydoodle.zeptonite.ZptGlobals.zptout
-import dev.vincydoodle.zeptonite.api.scanBlockClasses
+import dev.vincydoodle.zeptonite.api.scanAnnotations
 import dev.vincydoodle.zeptonite.injections.fabricKnotInjection
 import dev.vincydoodle.zeptonite.injections.titleScreenInjection
-import dev.vincydoodle.zeptonite.api.scanBlockProperties
 import java.io.File
 import java.net.URL
 import java.nio.file.Path
@@ -63,8 +62,7 @@ object Zeptonite {
 
         // Register mods and manipulators
         zptout.put("Registering ${modFiles.size} mod" + if (modFiles.size > 1) "s" else "")
-        scanBlockProperties(modFiles)
-        scanBlockClasses(modFiles)
+        scanAnnotations(modFiles)
 
         Manipulators.register(titleScreenInjection)
 
@@ -80,16 +78,16 @@ object Zeptonite {
 
 
         // Check for fabric
-        withFabric = entanglementEngine.findResource("net/fabricmc/loader/impl/launch/knot/KnotClient.class") != null
+        withFabric = entanglementEngine.findResource("${McPaths.FABRIC_KNOT}.class") != null
         System.setProperty("zeptonite.modloader", withFabric.toString())
 
         val mainClassPath: String = if (withFabric) {
-            zptout.put("Fabric present, entangling with KnotClient")
+            zptout.put("Fabric present, entangling with Knot")
             Manipulators.register(fabricKnotInjection)
-            modFiles.forEach {
+            modMetadatas.forEach {
                 addFabricMetadata(it)
             }
-            "net.fabricmc.loader.impl.launch.knot.KnotClient"
+            McPaths.FABRIC_KNOT
         } else  {
             zptout.put("Entangling with Minecraft")
             "net.minecraft.client.main.Main"

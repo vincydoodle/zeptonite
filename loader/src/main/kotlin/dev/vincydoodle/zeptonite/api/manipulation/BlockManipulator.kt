@@ -1,13 +1,13 @@
-package dev.vincydoodle.zeptonite.api
+package dev.vincydoodle.zeptonite.api.manipulation
 
+import dev.vincydoodle.zeptonite.McPaths
+import dev.vincydoodle.zeptonite.McPaths.desc
+import dev.vincydoodle.zeptonite.ZptGlobals
 import dev.vincydoodle.zeptonite.ZptGlobals.blockClassesMap
 import dev.vincydoodle.zeptonite.ZptGlobals.blockPropertiesMap
-import dev.vincydoodle.zeptonite.ZptGlobals.entanglementEngine
 import dev.vincydoodle.zeptonite.ZptGlobals.injectInfo
+import dev.vincydoodle.zeptonite.ZptGlobals.itemPropertiesMap
 import dev.vincydoodle.zeptonite.ZptGlobals.zptout
-import io.github.classgraph.ClassGraph
-import io.github.classgraph.ClassInfo
-import io.github.classgraph.MethodInfo
 import net.minecraft.core.Registry
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.references.BlockItemId
@@ -23,120 +23,23 @@ import org.objectweb.asm.Handle
 import org.objectweb.asm.MethodVisitor
 import org.objectweb.asm.Opcodes
 import org.objectweb.asm.Type
-import java.io.File
-
-@Target(AnnotationTarget.FUNCTION)
-@Retention(AnnotationRetention.BINARY)
-annotation class EntangleBlockProperties(
-    @Suppress("unused") val namespace: String,
-    @Suppress("unused") val name: String
-)
-
-@Target(AnnotationTarget.CLASS)
-@Retention(AnnotationRetention.BINARY)
-annotation class EntangleBlockClass(
-    @Suppress("unused") val namespace: String,
-    @Suppress("unused") val name: String
-)
-
-private val MethodInfo.isValidBlockProperties: Boolean
-    get() = parameterInfo.isEmpty() &&
-            typeSignatureOrTypeDescriptor.resultType.toString() == $$"net.minecraft.world.level.block.state.BlockBehaviour$Properties" &&
-            (isStatic || classInfo.hasDeclaredField("INSTANCE"))
-
-private val ClassInfo.isValidBlockClass: Boolean
-    get() = !isAbstract &&
-            !isInterface &&
-            (!isInnerClass || isStatic) &&
-            extendsSuperclass("net.minecraft.world.level.block.Block") &&
-            declaredConstructorInfo.any { ctor ->
-                !ctor.isPrivate &&
-                        ctor.parameterInfo.size == 1 &&
-                        ctor.parameterInfo[0].typeSignatureOrTypeDescriptor.toString() == $$"net.minecraft.world.level.block.state.BlockBehaviour$Properties"
-            }
-
-fun scanBlockProperties(jarFiles: List<File>) {
-    if (jarFiles.isEmpty()) return
-
-    val annotationName = EntangleBlockProperties::class.java.name
-
-    ClassGraph()
-        .enableAnnotationInfo()
-        .enableClassInfo()
-        .enableMethodInfo()
-        .enableFieldInfo()
-        .enableExternalClasses()
-        .ignoreClassVisibility()
-        .ignoreMethodVisibility()
-        .ignoreFieldVisibility()
-        .overrideClasspath(jarFiles)
-        .scan()
-        .use { scanResult ->
-            for (classInfo in scanResult.getClassesWithMethodAnnotation(annotationName)) {
-                for (methodInfo in classInfo.methodInfo) {
-                    val annotationInfo = methodInfo.getAnnotationInfo(annotationName) ?: continue
-
-                    require(methodInfo.isValidBlockProperties) {
-                        "Function '${classInfo.name}.${methodInfo.name}()' must return a BlockBehavior.Property."
-                    }
-
-                    val params = annotationInfo.parameterValues
-                    val key = "${params.getValue("namespace")}:${params.getValue("name")}"
-                    val callType = if (methodInfo.isStatic) "STATIC" else "OBJECT"
-
-                    blockPropertiesMap[key] = "$callType:${classInfo.name}$${methodInfo.name}"
-                }
-            }
-        }
-}
-
-fun scanBlockClasses(jarFiles: List<File>) {
-    if (jarFiles.isEmpty()) return
-
-    val annotationName = EntangleBlockClass::class.java.name
-
-    ClassGraph()
-        .enableAnnotationInfo()
-        .enableClassInfo()
-        .enableMethodInfo()
-        .enableExternalClasses()
-        .ignoreClassVisibility()
-        .ignoreMethodVisibility()
-        .overrideClasspath(jarFiles)
-        .scan()
-        .use { scanResult ->
-            for (classInfo in scanResult.getClassesWithAnnotation(annotationName)) {
-                val annotationInfo = classInfo.getAnnotationInfo(annotationName) ?: continue
-
-                require(classInfo.isValidBlockClass) {
-                    "Class '${classInfo.name}' must be a Block class."
-                }
-
-                val params = annotationInfo.parameterValues
-                val key = "${params.getValue("namespace")}:${params.getValue("name")}"
-
-                blockClassesMap[key] = classInfo.name
-            }
-        }
-}
-
+import java.lang.reflect.Method
 
 class BlockManipulator @JvmOverloads constructor(
     val namespace: String,
     val name: String,
-    val autoBlockItem: Boolean = true
-): Manipulator(listOf("net.minecraft.world.level.block.Blocks", "net.minecraft.references.BlockItemIds")) {
-    val internalBlockName: String = "${namespace}_${name}".uppercase()
-    val internalClassName: String = (blockClassesMap["$namespace:$name"]?: "net.minecraft.world.level.block.Block").replace('.', '/')
+    val withBlockItem: Boolean = true
+): Manipulator(listOf(McPaths.BLOCKS, if (withBlockItem) McPaths.BLOCK_ITEM_IDS else McPaths.BLOCK_IDS)) {
+    val internalBlockName: String = (if (ZptGlobals.withFabric) "ZPT_" else "") + "${namespace}_${name}".uppercase()
+    val internalClassName: String = (blockClassesMap["$namespace:$name"]?: McPaths.BLOCK).replace('.', '/')
 
     companion object {
 
-        @Suppress("unused")
         @JvmStatic
-        fun getProperties(target: String): BlockBehaviour.Properties {
+        private fun getProperties(target: String): Pair<Method, Any?> {
             val typeSplit = target.indexOf(':')
             val memberSplit = target.lastIndexOf('$')
-            require(typeSplit != -1 && memberSplit != -1) { "Invalid property target format: '$target'" }
+            require(typeSplit != -1 && memberSplit != -1) { "Invalid target: '$target'" }
 
             val callType = target.take(typeSplit)
             val className = target.substring(typeSplit + 1, memberSplit)
@@ -148,7 +51,14 @@ class BlockManipulator @JvmOverloads constructor(
                 ownerClass.getDeclaredField("INSTANCE").apply { isAccessible = true }.get(null)
             } else null
 
-            return method.invoke(instance) as BlockBehaviour.Properties
+            return Pair(method, instance)
+        }
+
+        @Suppress("unused")
+        @JvmStatic
+        fun getBlockProperties(target: String): BlockBehaviour.Properties {
+            val (first, second) = getProperties(target)
+            return first.invoke(second) as BlockBehaviour.Properties
         }
 
         @Suppress("unused")
@@ -162,8 +72,20 @@ class BlockManipulator @JvmOverloads constructor(
 
         @Suppress("unused")
         @JvmStatic
+        fun getItemProperties(target: String): Item.Properties {
+            val (first, second) = getProperties(target)
+            return first.invoke(second) as Item.Properties
+        }
+
+
+        @Suppress("unused")
+        @JvmStatic
         fun registerAutoBlockItem(id: BlockItemId, block: Block) {
-            val item = BlockItem(block, Item.Properties().setId(id.item()).useBlockDescriptionPrefix())
+            val key = id.item().identifier().toString()
+            val target = itemPropertiesMap[key]
+            val props = if (target != null) getItemProperties(target) else Item.Properties()
+
+            val item = BlockItem(block, props.setId(id.item()).useBlockDescriptionPrefix())
             Registry.register(BuiltInRegistries.ITEM, id.item(), item)
             item.registerBlocks(Item.BY_BLOCK, item)
         }
@@ -171,7 +93,7 @@ class BlockManipulator @JvmOverloads constructor(
 
     override fun manipulate(className: String, classfileBuffer: ByteArray): ByteArray? {
         when (className) {
-            "net/minecraft/world/level/block/Blocks" -> {
+            McPaths.BLOCKS -> {
                 val reader: ClassReader = ClassReader(classfileBuffer)
                 val writer: ClassWriter = ClassWriter(reader, ClassWriter.COMPUTE_MAXS)
                 val existingFields = mutableSetOf<String>()
@@ -201,12 +123,21 @@ class BlockManipulator @JvmOverloads constructor(
                                 override fun visitInsn(opcode: Int) {
                                     if (opcode == Opcodes.RETURN) {
                                         // Get the block's ID
-                                        mv.visitFieldInsn(
-                                            Opcodes.GETSTATIC,
-                                            "net/minecraft/references/BlockItemIds",
-                                            internalBlockName,
-                                            "Lnet/minecraft/references/BlockItemId;"
-                                        )
+                                        if (withBlockItem) {
+                                            mv.visitFieldInsn(
+                                                Opcodes.GETSTATIC,
+                                                McPaths.BLOCK_ITEM_IDS,
+                                                internalBlockName,
+                                                McPaths.BLOCK_ITEM_ID.desc()
+                                            )
+                                        } else {
+                                            mv.visitFieldInsn(
+                                                Opcodes.GETSTATIC,
+                                                McPaths.BLOCK_IDS,
+                                                internalBlockName,
+                                                McPaths.RESOURCE_KEY.desc()
+                                            )
+                                        }
 
                                         // Apply the type of block
                                         mv.visitInvokeDynamicInsn(
@@ -224,10 +155,10 @@ class BlockManipulator @JvmOverloads constructor(
                                                 Opcodes.H_NEWINVOKESPECIAL,
                                                 internalClassName,
                                                 "<init>",
-                                                $$"(Lnet/minecraft/world/level/block/state/BlockBehaviour$Properties;)V",
+                                                "(${McPaths.BLOCK_PROPERTIES.desc()})V",
                                                 false
                                             ),
-                                            Type.getType($$"(Lnet/minecraft/world/level/block/state/BlockBehaviour$Properties;)Lnet/minecraft/world/level/block/Block;")
+                                            Type.getType("(${McPaths.BLOCK_PROPERTIES.desc()})${McPaths.BLOCK.desc()}")
                                         )
 
                                         // Construct block properties
@@ -235,61 +166,65 @@ class BlockManipulator @JvmOverloads constructor(
                                             mv.visitLdcInsn(blockPropertiesMap["$namespace:${this@BlockManipulator.name}"])
                                             mv.visitMethodInsn(
                                                 Opcodes.INVOKESTATIC,
-                                                "dev/vincydoodle/zeptonite/api/BlockManipulator",
-                                                "getProperties",
-                                                $$"(Ljava/lang/String;)Lnet/minecraft/world/level/block/state/BlockBehaviour$Properties;",
+                                                "dev/vincydoodle/zeptonite/api/manipulation/BlockManipulator",
+                                                "getBlockProperties",
+                                                "(Ljava/lang/String;)${McPaths.BLOCK_PROPERTIES.desc()}",
                                                 false
                                             )
                                         } else {
                                             mv.visitMethodInsn(
                                                 Opcodes.INVOKESTATIC,
-                                                $$"net/minecraft/world/level/block/state/BlockBehaviour$Properties",
+                                                McPaths.BLOCK_PROPERTIES,
                                                 "of",
-                                                $$"()Lnet/minecraft/world/level/block/state/BlockBehaviour$Properties;",
+                                                "()${McPaths.BLOCK_PROPERTIES.desc()}",
                                                 false
                                             )
                                         }
                                         // Register block to Minecraft
+                                        val idDesc = if (withBlockItem) McPaths.BLOCK_ITEM_ID.desc() else McPaths.RESOURCE_KEY.desc()
                                         mv.visitMethodInsn(
                                             Opcodes.INVOKESTATIC,
-                                            "net/minecraft/world/level/block/Blocks",
+                                            McPaths.BLOCKS,
                                             "register",
-                                            $$"(Lnet/minecraft/references/BlockItemId;Ljava/util/function/Function;Lnet/minecraft/world/level/block/state/BlockBehaviour$Properties;)Lnet/minecraft/world/level/block/Block;",
+                                            "(${idDesc}Ljava/util/function/Function;${McPaths.BLOCK_PROPERTIES.desc()})${McPaths.BLOCK.desc()}",
                                             false
                                         )
 
                                         // Store block in Blocks
                                         mv.visitFieldInsn(
                                             Opcodes.PUTSTATIC,
-                                            "net/minecraft/world/level/block/Blocks",
+                                            McPaths.BLOCKS,
                                             internalBlockName,
-                                            "Lnet/minecraft/world/level/block/Block;"
+                                            McPaths.BLOCK.desc()
                                         )
 
                                         // Register every single provided blockstate
                                         mv.visitFieldInsn(
                                             Opcodes.GETSTATIC,
-                                            "net/minecraft/world/level/block/Blocks",
+                                            McPaths.BLOCKS,
                                             internalBlockName,
-                                            "Lnet/minecraft/world/level/block/Block;"
+                                            McPaths.BLOCK.desc()
                                         )
                                         mv.visitMethodInsn(
                                             Opcodes.INVOKESTATIC,
-                                            "dev/vincydoodle/zeptonite/api/BlockManipulator",
+                                            "dev/vincydoodle/zeptonite/api/manipulation/BlockManipulator",
                                             "registerBlockstates",
-                                            "(Lnet/minecraft/world/level/block/Block;)V",
+                                            "(${McPaths.BLOCK.desc()})V",
                                             false
                                         )
 
                                         // Register BlockItem (when enabled)
-                                        if (autoBlockItem) {
-                                            mv.visitFieldInsn(Opcodes.GETSTATIC, "net/minecraft/references/BlockItemIds", internalBlockName, "Lnet/minecraft/references/BlockItemId;")
-                                            mv.visitFieldInsn(Opcodes.GETSTATIC, "net/minecraft/world/level/block/Blocks", internalBlockName, "Lnet/minecraft/world/level/block/Block;")
+                                        if (withBlockItem) {
+                                            mv.visitFieldInsn(Opcodes.GETSTATIC, 
+                                                McPaths.BLOCK_ITEM_IDS, internalBlockName, 
+                                                McPaths.BLOCK_ITEM_ID.desc()
+                                            )
+                                            mv.visitFieldInsn(Opcodes.GETSTATIC, McPaths.BLOCKS, internalBlockName, McPaths.BLOCK.desc())
                                             mv.visitMethodInsn(
                                                 Opcodes.INVOKESTATIC,
-                                                "dev/vincydoodle/zeptonite/api/BlockManipulator",
+                                                "dev/vincydoodle/zeptonite/api/manipulation/BlockManipulator",
                                                 "registerAutoBlockItem",
-                                                "(Lnet/minecraft/references/BlockItemId;Lnet/minecraft/world/level/block/Block;)V",
+                                                "(${McPaths.BLOCK_ITEM_ID.desc()}${McPaths.BLOCK.desc()})V",
                                                 false
                                             )
                                             zptout.injectInfo("$internalBlockName(BlockItem)@Items")
@@ -306,7 +241,7 @@ class BlockManipulator @JvmOverloads constructor(
                             super.visitField(
                                 Opcodes.ACC_PUBLIC or Opcodes.ACC_STATIC or Opcodes.ACC_FINAL,
                                 internalBlockName,
-                                "Lnet/minecraft/world/level/block/Block;",
+                                McPaths.BLOCK.desc(),
                                 null,
                                 null
                             )?.visitEnd()
@@ -328,7 +263,7 @@ class BlockManipulator @JvmOverloads constructor(
                 return writer.toByteArray()
             }
 
-            "net/minecraft/references/BlockItemIds" -> {
+            McPaths.BLOCK_ITEM_IDS -> {
                 val reader: ClassReader = ClassReader(classfileBuffer)
                 val writer: ClassWriter = ClassWriter(reader, ClassWriter.COMPUTE_MAXS)
                 val existingFields = mutableSetOf<String>()
@@ -362,9 +297,9 @@ class BlockManipulator @JvmOverloads constructor(
                                         mv.visitLdcInsn(this@BlockManipulator.name.lowercase())
                                         mv.visitMethodInsn(
                                             Opcodes.INVOKESTATIC,
-                                            "net/minecraft/resources/Identifier",
+                                            McPaths.IDENTIFIER,
                                             "fromNamespaceAndPath",
-                                            "(Ljava/lang/String;Ljava/lang/String;)Lnet/minecraft/resources/Identifier;",
+                                            "(Ljava/lang/String;Ljava/lang/String;)${McPaths.IDENTIFIER.desc()}",
                                             false
                                         )
                                         mv.visitInsn(Opcodes.DUP)
@@ -372,18 +307,18 @@ class BlockManipulator @JvmOverloads constructor(
                                         // Create blockItemId
                                         mv.visitMethodInsn(
                                             Opcodes.INVOKESTATIC,
-                                            "net/minecraft/references/BlockItemId",
+                                            McPaths.BLOCK_ITEM_ID,
                                             "create",
-                                            "(Lnet/minecraft/resources/Identifier;Lnet/minecraft/resources/Identifier;)Lnet/minecraft/references/BlockItemId;",
+                                            "(${McPaths.IDENTIFIER.desc()}${McPaths.IDENTIFIER.desc()})${McPaths.BLOCK_ITEM_ID.desc()}",
                                             false
                                         )
 
                                         // save blockItemId to BlockItemIds
                                         mv.visitFieldInsn(
                                             Opcodes.PUTSTATIC,
-                                            "net/minecraft/references/BlockItemIds",
+                                            McPaths.BLOCK_ITEM_IDS,
                                             internalBlockName,
-                                            "Lnet/minecraft/references/BlockItemId;"
+                                            McPaths.BLOCK_ITEM_ID.desc()
                                         )
                                     }
                                     super.visitInsn(opcode)
@@ -398,7 +333,7 @@ class BlockManipulator @JvmOverloads constructor(
                             super.visitField(
                                 Opcodes.ACC_PUBLIC or Opcodes.ACC_STATIC or Opcodes.ACC_FINAL,
                                 internalBlockName,
-                                "Lnet/minecraft/references/BlockItemId;",
+                                McPaths.BLOCK_ITEM_ID.desc(),
                                 null,
                                 null
                             )?.visitEnd()
@@ -417,6 +352,101 @@ class BlockManipulator @JvmOverloads constructor(
 
                 reader.accept(visitor, 0)
                 zptout.injectInfo("${namespace}:${name.lowercase()}@BlockItemIds")
+                return writer.toByteArray()
+            }
+            McPaths.BLOCK_IDS -> {
+                val reader = ClassReader(classfileBuffer)
+                val writer = ClassWriter(reader, ClassWriter.COMPUTE_MAXS)
+                val existingFields = mutableSetOf<String>()
+                val visitor = object : ClassVisitor(Opcodes.ASM9, writer) {
+                    override fun visitField(
+                        access: Int,
+                        name: String?,
+                        descriptor: String?,
+                        signature: String?,
+                        value: Any?
+                    ): FieldVisitor? {
+                        existingFields.add(name ?: "")
+                        return super.visitField(access, name, descriptor, signature, value)
+                    }
+
+                    override fun visitMethod(
+                        access: Int,
+                        name: String?,
+                        descriptor: String?,
+                        signature: String?,
+                        exceptions: Array<out String>?
+                    ): MethodVisitor? {
+                        val mv = super.visitMethod(access, name, descriptor, signature, exceptions)
+
+                        return if (name == "<clinit>" && descriptor == "()V") {
+                            object : MethodVisitor(Opcodes.ASM9, mv) {
+                                override fun visitInsn(opcode: Int) {
+                                    if (opcode == Opcodes.RETURN) {
+                                        // Get the block's ID
+                                        mv.visitFieldInsn(
+                                            Opcodes.GETSTATIC,
+                                            McPaths.REGISTRIES,
+                                            "BLOCK",
+                                            McPaths.RESOURCE_KEY.desc()
+                                        )
+                                        mv.visitLdcInsn(namespace)
+                                        mv.visitLdcInsn(this@BlockManipulator.name.lowercase())
+                                        mv.visitMethodInsn(
+                                            Opcodes.INVOKESTATIC,
+                                            McPaths.IDENTIFIER,
+                                            "fromNamespaceAndPath",
+                                            "(Ljava/lang/String;Ljava/lang/String;)${McPaths.IDENTIFIER.desc()}",
+                                            false
+                                        )
+
+                                        // Create it's ResourceKey
+                                        mv.visitMethodInsn(
+                                            Opcodes.INVOKESTATIC,
+                                            McPaths.RESOURCE_KEY,
+                                            "create",
+                                            "(${McPaths.RESOURCE_KEY.desc()}${McPaths.IDENTIFIER.desc()})${McPaths.RESOURCE_KEY.desc()}",
+                                            false
+                                        )
+
+                                        // Save the ResourceKey to BlockIds
+                                        mv.visitFieldInsn(
+                                            Opcodes.PUTSTATIC,
+                                            McPaths.BLOCK_IDS,
+                                            internalBlockName,
+                                            McPaths.RESOURCE_KEY.desc()
+                                        )
+                                    }
+                                    super.visitInsn(opcode)
+                                }
+                            }
+                        } else mv
+                    }
+
+                    override fun visitEnd() {
+                        if (internalBlockName !in existingFields) {
+                            super.visitField(
+                                Opcodes.ACC_PUBLIC or Opcodes.ACC_STATIC or Opcodes.ACC_FINAL,
+                                internalBlockName,
+                                McPaths.RESOURCE_KEY.desc(),
+                                "L${McPaths.RESOURCE_KEY}<${McPaths.BLOCK.desc()}>;",
+                                null
+                            )?.visitEnd()
+                        } else {
+                            throw IllegalStateException(
+                                buildString {
+                                    append("Cannot inject blockId '$internalBlockName' into BlockIds because an ID with that name already exists.")
+                                    append(" (Attempted by: ${namespace})")
+                                }
+                            )
+                        }
+
+                        super.visitEnd()
+                    }
+                }
+
+                reader.accept(visitor, 0)
+                zptout.injectInfo("${namespace}:${name.lowercase()}@BlockIds")
                 return writer.toByteArray()
             }
             else -> {

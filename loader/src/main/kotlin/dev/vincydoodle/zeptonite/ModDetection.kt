@@ -1,13 +1,20 @@
 package dev.vincydoodle.zeptonite
 
+import com.google.gson.GsonBuilder
+import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import dev.vincydoodle.zeptonite.ZptGlobals.putError
 import dev.vincydoodle.zeptonite.ZptGlobals.zptout
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardCopyOption
 import java.util.jar.JarFile
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 import kotlin.io.path.isDirectory
 import kotlin.io.path.listDirectoryEntries
 
@@ -44,11 +51,12 @@ object ModDetection {
 
     @JvmStatic
     private fun JsonObject.getObjectOrEmpty(key: String): JsonObject =
-        get(key)?.takeIf { it.isJsonObject }?.asJsonObject ?: JsonObject()
+        get(key)?.takeIf { it.isJsonObject }?.asJsonObject?: JsonObject()
 
     data class ModMetadata(
         val schemaVersion: Int,
         val name: String,
+        val id: String,
         val entryPoint: String,
         val version: String,
         val authors: List<String> = emptyList(),
@@ -70,19 +78,18 @@ object ModDetection {
             metadata = JsonParser.parseString(rawMetadata).asJsonObject
         }
 
-        val schemaVersion = metadata.get("schema_version")?.takeIf { it.isJsonPrimitive }?.asInt ?: 1
+        val schemaVersion = metadata.get("schema_version")?.takeIf { it.isJsonPrimitive }?.asInt?: 1
         if (schemaVersion != 1) return
 
-        val name = metadata.getStringOrNull("name")
-            ?: return zptout.putError("Invalid mod detected (${jarFile.name})!")
-        val entryPoint = metadata.getStringOrNull("entrypoint")
-            ?: return zptout.putError("Invalid mod detected ($name)!")
-        val version = metadata.getStringOrNull("version")
-            ?: return zptout.putError("Invalid mod detected ($name)!")
+        val name = metadata.getStringOrNull("name")?: return zptout.putError("Invalid mod detected (${jarFile.name})!")
+        val id = metadata.getStringOrNull("id")?: return zptout.putError("Invalid mod detected ($name)!")
+        val entryPoint = metadata.getStringOrNull("entrypoint")?: return zptout.putError("Invalid mod detected ($name)!")
+        val version = metadata.getStringOrNull("version")?: return zptout.putError("Invalid mod detected ($name)!")
 
         val mod = ModMetadata(
             schemaVersion = schemaVersion,
             name = name,
+            id = id,
             entryPoint = entryPoint,
             version = version,
             authors = metadata.getStringArray("authors"),
@@ -99,47 +106,81 @@ object ModDetection {
         ZptGlobals.modMetadatas.add(mod)
     }
 
+
     @JvmStatic
-    fun addFabricMetadata(modFile: File) {
-        java.util.zip.ZipFile(modFile).use { zip ->
-            if (zip.getEntry("fabric.mod.json") != null) return
-        }
+    fun addFabricMetadata(metadata: ModMetadata) {
+        val modFile = metadata.jarFile
+        if (!modFile.exists()) return
 
         val tempJar = File(modFile.parentFile, "${modFile.name}.tmp")
-        val fabricJson = """
-        {
-          "schemaVersion": 1,
-          "id": "${"zpt_" + modFile.nameWithoutExtension
-            .lowercase()
-            .replace(Regex("[^a-z0-9_-]"), "_")
-        }",
-          "version": "1.0.0",
-          "name": "Zeptonite Mod",
-          "description": "Loaded via Zeptonite",
-          "custom": {
-            "modmenu": {
-              "badges": ["library"]
-            }
-          }
-        }
-    """.trimIndent().toByteArray(Charsets.UTF_8)
 
-        java.util.zip.ZipInputStream(modFile.inputStream().buffered()).use { zin ->
-            java.util.zip.ZipOutputStream(tempJar.outputStream().buffered()).use { zout ->
-                var entry = zin.nextEntry
-                while (entry != null) {
-                    zout.putNextEntry(java.util.zip.ZipEntry(entry.name))
-                    zin.copyTo(zout)
-                    zout.closeEntry()
-                    entry = zin.nextEntry
+        val shouldReplace = ZipFile(modFile).use<ZipFile, Boolean> { zip ->
+            if (zip.getEntry("fabric.mod.json") != null) return@use false
+
+            val root = JsonObject().apply {
+                addProperty("schemaVersion", 1)
+                addProperty("id", "zpt_" + metadata.id)
+                addProperty("version", metadata.version)
+                addProperty("name", metadata.name)
+                addProperty("description", metadata.description)
+                addProperty("environment", metadata.environment)
+                addProperty("license", metadata.license)
+
+                if (metadata.authors.isNotEmpty()) {
+                    add("authors", JsonArray().apply {
+                        metadata.authors.forEach { add(it) }
+                    })
                 }
-                zout.putNextEntry(java.util.zip.ZipEntry("fabric.mod.json"))
+
+                if (metadata.dependencies.isNotEmpty()) {
+                    add("depends", JsonObject().apply {
+                        metadata.dependencies.forEach { [depId, ver] ->
+                            if (depId == "zeptonite") return@forEach
+                            addProperty("zpt_$depId", ver)
+                        }
+                    })
+                }
+
+                metadata.icon?.takeIf { it.isNotBlank() }?.let { iconPath ->
+                    addProperty("icon", iconPath.removePrefix("/"))
+                }
+            }
+
+            val fabricJson = GsonBuilder()
+                .setPrettyPrinting()
+                .create()
+                .toJson(root)
+                .toByteArray(Charsets.UTF_8)
+
+            val seenEntries = HashSet<String>()
+
+            ZipOutputStream(tempJar.outputStream().buffered()).use { zout ->
+                val entries = zip.entries()
+                while (entries.hasMoreElements()) {
+                    val entry = entries.nextElement()
+                    if (!seenEntries.add(entry.name)) continue
+
+                    zout.putNextEntry(ZipEntry(entry.name))
+                    if (!entry.isDirectory) {
+                        zip.getInputStream(entry).use { it.copyTo(zout) }
+                    }
+                    zout.closeEntry()
+                }
+
+                zout.putNextEntry(ZipEntry("fabric.mod.json"))
                 zout.write(fabricJson)
                 zout.closeEntry()
             }
+
+            true
         }
 
-        tempJar.copyTo(modFile, overwrite = true)
-        tempJar.delete()
+        if (shouldReplace) {
+            Files.move(
+                tempJar.toPath(),
+                modFile.toPath(),
+                StandardCopyOption.REPLACE_EXISTING
+            )
+        }
     }
 }
