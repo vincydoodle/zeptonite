@@ -89,6 +89,8 @@ object Zeptonite {
 
         val mainClassPath: String = if (withFabric) {
             zptout.put("Fabric present, entangling with Knot")
+            Multiplexers.blockMultiplexers.clear()
+            Multiplexers.itemMultiplexers.clear()
             Multiplexers.register(
                 fabricKnotInjection,
                 fabricKnotLoadClassInjection,
