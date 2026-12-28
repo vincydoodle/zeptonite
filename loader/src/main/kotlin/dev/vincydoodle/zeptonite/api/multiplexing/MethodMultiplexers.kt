@@ -1,4 +1,4 @@
-package dev.vincydoodle.zeptonite.api.manipulation
+package dev.vincydoodle.zeptonite.api.multiplexing
 
 import dev.vincydoodle.zeptonite.ZptGlobals.injectInfo
 import dev.vincydoodle.zeptonite.ZptGlobals.zptout
@@ -14,11 +14,11 @@ data class MethodTarget(
     val descriptor: String
 )
 
-open class MethodManipulator @JvmOverloads constructor(
+open class MethodMultiplexer @JvmOverloads constructor(
     val targetMethods: List<MethodTarget>,
     val writerOverride: ((ClassReader) -> ClassWriter)? = null,
     private val customVisitor: (MethodVisitor) -> MethodVisitor
-) : Manipulator(targetMethods.map { it.superClass }.distinct()) {
+) : Multiplexer(targetMethods.map { it.superClass }.distinct()) {
 
     override fun manipulate(className: String, classfileBuffer: ByteArray): ByteArray? {
         val matchingMethods = targetMethods.filter { it.superClass == className }
@@ -51,13 +51,13 @@ open class MethodManipulator @JvmOverloads constructor(
     }
 }
 
-class SingleMethodManipulator @JvmOverloads constructor(
+class SingleMethodMultiplexer @JvmOverloads constructor(
     targetClass: String,
     targetMethod: String,
     methodDescriptor: String,
     writerOverride: ((ClassReader) -> ClassWriter)? = null,
     customVisitor: (MethodVisitor) -> MethodVisitor
-): MethodManipulator(
+): MethodMultiplexer(
     listOf(MethodTarget(targetClass, targetMethod, methodDescriptor)),
     writerOverride,
     customVisitor

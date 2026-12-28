@@ -1,14 +1,15 @@
 package com.example.mod
 
-import com.example.mod.ModBlocks.coolBlock
-import dev.vincydoodle.zeptonite.Manipulators
-import dev.vincydoodle.zeptonite.api.manipulation.ResourceManipulator
+import dev.vincydoodle.zeptonite.Multiplexers.register
+import dev.vincydoodle.zeptonite.api.multiplexing.ResourceMultiplexer
+import java.security.SecureRandom
 
-const val MODID: String = "examplemodk"
+const val MODID: String = "examplemod"
 
 class Main {
     init {
-        Manipulators.register(coolBlock)
-        Manipulators.register(ResourceManipulator("examplemod", "ExampleMod Resources"))
+        register(ModBlocks.coolBlock)
+        register(ModItems.coolItem)
+        register(ResourceMultiplexer("examplemod", "ExampleMod Resources"))
     }
 }

@@ -1,9 +1,15 @@
 package dev.vincydoodle.zeptonite
 
+import dev.vincydoodle.zeptonite.ZptGlobals.injectInfo
 import dev.vincydoodle.zeptonite.ZptGlobals.withFabric
 import dev.vincydoodle.zeptonite.ZptGlobals.putDebug
 import dev.vincydoodle.zeptonite.ZptGlobals.zptout
-import dev.vincydoodle.zeptonite.api.manipulation.Manipulator
+import dev.vincydoodle.zeptonite.api.multiplexing.BlockMultiplexer
+import dev.vincydoodle.zeptonite.api.multiplexing.ItemMultiplexer
+import dev.vincydoodle.zeptonite.api.multiplexing.Multiplexer
+import dev.vincydoodle.zeptonite.api.multiplexing.SingleMethodMultiplexer
+import org.objectweb.asm.MethodVisitor
+import org.objectweb.asm.Opcodes
 import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.net.URL
@@ -15,13 +21,80 @@ import java.util.Enumeration
 
 // Seed 1859190947725591260 on 26.4.1 for huge Poplar forest at spawn
 
-object Manipulators {
-    @JvmStatic var map: MutableMap<String, MutableList<Manipulator>> = mutableMapOf()
+object Multiplexers {
+    @JvmStatic val map: MutableMap<String, MutableList<Multiplexer>> = mutableMapOf()
+    @JvmStatic val blockMultiplexers: MutableList<Any> = mutableListOf()
+    @JvmStatic val itemMultiplexers: MutableList<Any> = mutableListOf()
+
     @JvmStatic
-    fun register(vararg manipulators: Manipulator) {
-        manipulators.forEach { m ->
-            m.targetClasses.forEach { target ->
-                map.getOrPut(target.replace('.', '/')) { mutableListOf() }.add(m)
+    fun register(vararg multiplexers: Multiplexer) {
+        multiplexers.forEach { m ->
+            when (m.javaClass.name) {
+                "dev.vincydoodle.zeptonite.api.multiplexing.BlockMultiplexer" -> blockMultiplexers.add(m)
+                "dev.vincydoodle.zeptonite.api.multiplexing.ItemMultiplexer" -> itemMultiplexers.add(m)
+                else -> m.targetClasses.forEach {
+                    map.getOrPut(it.replace('.', '/')) { mutableListOf() }.add(m)
+                }
+            }
+        }
+    }
+
+    @JvmStatic val registeredHooks: MutableSet<String> = mutableSetOf()
+
+    @JvmStatic
+    fun registerClinitHook(
+        targetClass: String,
+        superClass: String,
+        methodToInject: String,
+        fieldsProvider: () -> List<Pair<String, String>>
+    ): Multiplexer {
+        val hookKey = "$targetClass#$superClass.$methodToInject"
+        if (!registeredHooks.add(hookKey)) {
+            return object : Multiplexer(emptyList()) {
+                override fun manipulate(className: String, classfileBuffer: ByteArray): ByteArray? = null
+            }
+        }
+        return object : Multiplexer(listOf(targetClass)) {
+            override fun manipulate(className: String, classfileBuffer: ByteArray): ByteArray? {
+                if (className != targetClass) return null
+                val fields = fieldsProvider()
+                if (fields.isEmpty()) return null
+
+                val reader = org.objectweb.asm.ClassReader(classfileBuffer)
+                val writer = org.objectweb.asm.ClassWriter(reader, org.objectweb.asm.ClassWriter.COMPUTE_MAXS)
+                val existingFields = mutableSetOf<String>()
+
+                val visitor = object : org.objectweb.asm.ClassVisitor(Opcodes.ASM9, writer) {
+                    override fun visitField(access: Int, name: String?, desc: String?, sig: String?, value: Any?): org.objectweb.asm.FieldVisitor? {
+                        if (name != null) existingFields.add(name)
+                        return super.visitField(access, name, desc, sig, value)
+                    }
+
+                    override fun visitMethod(access: Int, name: String?, desc: String?, sig: String?, ex: Array<out String>?): MethodVisitor? {
+                        val mv = super.visitMethod(access, name, desc, sig, ex)
+                        if (name != "<clinit>" || desc != "()V") return mv
+                        return object : MethodVisitor(Opcodes.ASM9, mv) {
+                            override fun visitInsn(opcode: Int) {
+                                if (opcode == Opcodes.RETURN) {
+                                    mv.visitMethodInsn(Opcodes.INVOKESTATIC, superClass, methodToInject, "()V", false)
+                                    zptout.injectInfo("$superClass$$methodToInject@$targetClass")
+                                }
+                                super.visitInsn(opcode)
+                            }
+                        }
+                    }
+
+                    override fun visitEnd() {
+                        for ([fieldName, fieldDesc] in fields) {
+                            if (!existingFields.add(fieldName)) continue
+                            super.visitField(Opcodes.ACC_PUBLIC or Opcodes.ACC_STATIC, fieldName, fieldDesc, null, null)?.visitEnd()
+                        }
+                        super.visitEnd()
+                    }
+                }
+
+                reader.accept(visitor, 0)
+                return writer.toByteArray()
             }
         }
     }
@@ -36,8 +109,8 @@ class EntanglementEngine(urls: Array<URL>, parent: ClassLoader): URLClassLoader(
         var zeptoBytes = overrideBytes?: (super.findResource("$path.class")?.openStream()?.use { it.readBytes() }
             ?: return null)
 
-        for (manipulator in Manipulators.map[path]?: listOf<Manipulator>().toList()) {
-            zeptoBytes = manipulator.manipulate(path, zeptoBytes)?: zeptoBytes
+        for (multiplexer in Multiplexers.map[path]?: listOf<Multiplexer>().toList()) {
+            zeptoBytes = multiplexer.manipulate(path, zeptoBytes)?: zeptoBytes
         }
         return zeptoBytes
     }
@@ -53,7 +126,7 @@ class EntanglementEngine(urls: Array<URL>, parent: ClassLoader): URLClassLoader(
         val resUrl = super.findResource("$path.class")?: throw ClassNotFoundException(name)
         val rawBytes = resUrl.openStream().use { it.readBytes() }
 
-        val zeptoBytes = if (path in Manipulators.map) {
+        val zeptoBytes = if (path in Multiplexers.map) {
             zptout.putDebug("Intercepting $name")
             manipulateByteArray(path, rawBytes)?: rawBytes
         } else {
@@ -81,13 +154,13 @@ class EntanglementEngine(urls: Array<URL>, parent: ClassLoader): URLClassLoader(
 
     companion object {
         private val sharedLoaderClasses = setOf(
-            "dev.vincydoodle.zeptonite.Manipulators",
+            "dev.vincydoodle.zeptonite.Multiplexers",
             "dev.vincydoodle.zeptonite.Entanglement",
             "dev.vincydoodle.zeptonite.ZptGlobals",
             "dev.vincydoodle.zeptonite.ModDetection",
             $$"dev.vincydoodle.zeptonite.ModDetection$ModMetadata",
-            "dev.vincydoodle.zeptonite.api.manipulation.Manipulator",
-            "dev.vincydoodle.zeptonite.injections.FabricKnotInjectionKt"
+            "dev.vincydoodle.zeptonite.api.multiplexing.Multiplexer",
+            "dev.vincydoodle.zeptonite.injections.FabricKnotInjectionsKt"
         )
     }
 
@@ -107,7 +180,7 @@ class EntanglementEngine(urls: Array<URL>, parent: ClassLoader): URLClassLoader(
         if (name.endsWith(".class")) {
             val path: String = name.removeSuffix(".class").replace('.', '/')
 
-            if (path in Manipulators.map) {
+            if (path in Multiplexers.map) {
                 val zeptoBytes: ByteArray = manipulateByteArray(path)?: return super.getResourceAsStream(name)
 
                 return ByteArrayInputStream(zeptoBytes)
@@ -121,7 +194,7 @@ class EntanglementEngine(urls: Array<URL>, parent: ClassLoader): URLClassLoader(
         if (name.endsWith(".class")) {
             val path: String = name.removeSuffix(".class").replace('.', '/')
 
-            if (path in Manipulators.map) {
+            if (path in Multiplexers.map) {
                 val zeptoBytes: ByteArray = manipulateByteArray(path)?: return super.findResource(name)
                 @Suppress("DEPRECATION")
                 return URL("entanglement", "", -1, "/$name", object: URLStreamHandler() {
@@ -142,7 +215,7 @@ class EntanglementEngine(urls: Array<URL>, parent: ClassLoader): URLClassLoader(
         if (name.endsWith(".class")) {
             val path: String = name.removeSuffix(".class").replace('.', '/')
 
-            if (path in Manipulators.map) {
+            if (path in Multiplexers.map) {
                 val url: URL? = findResource(name)
                 if (url != null) {
                     return Collections.enumeration(listOf(url))

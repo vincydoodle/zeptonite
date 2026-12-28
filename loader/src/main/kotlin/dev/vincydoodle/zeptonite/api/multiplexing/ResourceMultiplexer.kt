@@ -1,4 +1,4 @@
-package dev.vincydoodle.zeptonite.api.manipulation
+package dev.vincydoodle.zeptonite.api.multiplexing
 
 import dev.vincydoodle.zeptonite.McPaths
 import dev.vincydoodle.zeptonite.McPaths.desc
@@ -25,17 +25,17 @@ import java.nio.file.Path
 import java.nio.file.Paths
 import java.util.Optional
 
-class ResourceManipulator @JvmOverloads constructor(
+class ResourceMultiplexer @JvmOverloads constructor(
     private val packId: String,
     private val displayName: String,
     private val modJarPath: Path = detectCallerJar()
-) : Manipulator(listOf(McPaths.PACK_REPO)) {
+) : Multiplexer(listOf(McPaths.PACK_REPO)) {
     companion object {
         @JvmStatic
         private fun detectCallerJar(): Path {
             val callerClass = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE).walk { frames ->
                 frames.map { it.declaringClass }
-                    .filter { it != ResourceManipulator::class.java && it != Companion::class.java }
+                    .filter { it != ResourceMultiplexer::class.java && it != Companion::class.java }
                     .findFirst()
                     .orElse(Zeptonite::class.java)
             }
@@ -109,7 +109,7 @@ class ResourceManipulator @JvmOverloads constructor(
                             mv.visitLdcInsn(modJarPath.toAbsolutePath().toString())
                             mv.visitMethodInsn(
                                 Opcodes.INVOKESTATIC,
-                                "dev/vincydoodle/zeptonite/api/manipulation/ResourceManipulator",
+                                "dev/vincydoodle/zeptonite/api/multiplexing/ResourceMultiplexer",
                                 "appendZeptoniteSource",
                                 "([${McPaths.REPOSITORY_SOURCE.desc()}Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)[${McPaths.REPOSITORY_SOURCE.desc()}",
                                 false

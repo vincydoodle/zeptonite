@@ -1,7 +1,7 @@
 package dev.vincydoodle.zeptonite.injections
 
 import dev.vincydoodle.zeptonite.ZptGlobals.VERSION
-import dev.vincydoodle.zeptonite.api.manipulation.SingleMethodManipulator
+import dev.vincydoodle.zeptonite.api.multiplexing.SingleMethodMultiplexer
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.Screen
@@ -14,7 +14,7 @@ fun titleScreenHook(graphics: GuiGraphicsExtractor, screen: Screen, font: Font, 
     val zeptoniteString = "Zeptonite $VERSION" + if (withFabric) "-Fabric" else ""
     graphics.text(font, zeptoniteString, 2, screen.height - 20, ARGB.white(widgetFade))
 }
-val titleScreenInjection = SingleMethodManipulator(
+val titleScreenInjection = SingleMethodMultiplexer(
     "net/minecraft/client/gui/screens/TitleScreen",
     "extractRenderState",
     "(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V"
