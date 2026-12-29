@@ -25,6 +25,7 @@ object Multiplexers {
     @JvmStatic val map: MutableMap<String, MutableList<Multiplexer>> = mutableMapOf()
     @JvmStatic val blockMultiplexers: MutableList<Any> = mutableListOf()
     @JvmStatic val itemMultiplexers: MutableList<Any> = mutableListOf()
+    @JvmStatic val registeredHooks: MutableSet<String> = mutableSetOf()
 
     @JvmStatic
     fun register(vararg multiplexers: Multiplexer) {
@@ -39,67 +40,22 @@ object Multiplexers {
         }
     }
 
-    @JvmStatic val registeredHooks: MutableSet<String> = mutableSetOf()
-
     @JvmStatic
-    fun registerClinitHook(
-        targetClass: String,
-        superClass: String,
-        methodToInject: String,
-        fieldsProvider: () -> List<Pair<String, String>>
-    ): Multiplexer {
-        val hookKey = "$targetClass#$superClass.$methodToInject"
-        if (!registeredHooks.add(hookKey)) {
-            return object : Multiplexer(emptyList()) {
-                override fun manipulate(className: String, classfileBuffer: ByteArray): ByteArray? = null
-            }
-        }
-        return object : Multiplexer(listOf(targetClass)) {
-            override fun manipulate(className: String, classfileBuffer: ByteArray): ByteArray? {
-                if (className != targetClass) return null
-                val fields = fieldsProvider()
-                if (fields.isEmpty()) return null
-
-                val reader = org.objectweb.asm.ClassReader(classfileBuffer)
-                val writer = org.objectweb.asm.ClassWriter(reader, org.objectweb.asm.ClassWriter.COMPUTE_MAXS)
-                val existingFields = mutableSetOf<String>()
-
-                val visitor = object : org.objectweb.asm.ClassVisitor(Opcodes.ASM9, writer) {
-                    override fun visitField(access: Int, name: String?, desc: String?, sig: String?, value: Any?): org.objectweb.asm.FieldVisitor? {
-                        if (name != null) existingFields.add(name)
-                        return super.visitField(access, name, desc, sig, value)
+    fun registerClinitHook(targetClass: String, superClass: String, methodToInject: String) {
+        if (!registeredHooks.add("$targetClass#$superClass.$methodToInject")) return
+        register(SingleMethodMultiplexer(targetClass, "<clinit>", "()V") { mv ->
+            object : MethodVisitor(Opcodes.ASM9, mv) {
+                override fun visitInsn(opcode: Int) {
+                    if (opcode == Opcodes.RETURN) {
+                        mv.visitMethodInsn(Opcodes.INVOKESTATIC, superClass, methodToInject, "()V", false)
+                        zptout.injectInfo("$superClass$$methodToInject@$targetClass")
                     }
-
-                    override fun visitMethod(access: Int, name: String?, desc: String?, sig: String?, ex: Array<out String>?): MethodVisitor? {
-                        val mv = super.visitMethod(access, name, desc, sig, ex)
-                        if (name != "<clinit>" || desc != "()V") return mv
-                        return object : MethodVisitor(Opcodes.ASM9, mv) {
-                            override fun visitInsn(opcode: Int) {
-                                if (opcode == Opcodes.RETURN) {
-                                    mv.visitMethodInsn(Opcodes.INVOKESTATIC, superClass, methodToInject, "()V", false)
-                                    zptout.injectInfo("$superClass$$methodToInject@$targetClass")
-                                }
-                                super.visitInsn(opcode)
-                            }
-                        }
-                    }
-
-                    override fun visitEnd() {
-                        for ([fieldName, fieldDesc] in fields) {
-                            if (!existingFields.add(fieldName)) continue
-                            super.visitField(Opcodes.ACC_PUBLIC or Opcodes.ACC_STATIC, fieldName, fieldDesc, null, null)?.visitEnd()
-                        }
-                        super.visitEnd()
-                    }
+                    super.visitInsn(opcode)
                 }
-
-                reader.accept(visitor, 0)
-                return writer.toByteArray()
             }
-        }
+        })
     }
 }
-
 class EntanglementEngine(urls: Array<URL>, parent: ClassLoader): URLClassLoader(urls, parent) {
     fun addModJar(url: URL) {
         addURL(url)

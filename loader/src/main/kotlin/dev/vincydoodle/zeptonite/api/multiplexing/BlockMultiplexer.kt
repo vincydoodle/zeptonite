@@ -76,9 +76,7 @@ class BlockMultiplexer @JvmOverloads constructor(
     val name = blockId.lowercase()
     val key = "$namespace:$name"
 
-    val internalBlockName: String by lazy(LazyThreadSafetyMode.NONE) {
-        (if (ZptGlobals.withFabric) "ZPT_" else "") + "${namespace}_${name}".uppercase()
-    }
+    lateinit var block: Block
 
     override fun manipulate(className: String, classfileBuffer: ByteArray): ByteArray {
         return classfileBuffer
@@ -86,29 +84,8 @@ class BlockMultiplexer @JvmOverloads constructor(
 
 
     companion object {
-        private var hooksRegistered = false
-
         init {
-            if (!hooksRegistered) {
-                hooksRegistered = true
-                val owner = Type.getInternalName(BlockMultiplexer::class.java)
-                Multiplexers.register(
-                    Multiplexers.registerClinitHook(McPaths.BLOCK_ITEM_IDS, owner, "registerBlockItemIds") {
-                        Multiplexers.blockMultiplexers
-                            .filter { it.javaClass.getMethod("getWithBlockItem").invoke(it) as Boolean }
-                            .map { (it.javaClass.getMethod("getInternalBlockName").invoke(it) as String) to McPaths.BLOCK_ITEM_ID.desc() }
-                    },
-                    Multiplexers.registerClinitHook(McPaths.BLOCK_IDS, owner, "registerBlockIds") {
-                        Multiplexers.blockMultiplexers
-                            .filter { !(it.javaClass.getMethod("getWithBlockItem").invoke(it) as Boolean) }
-                            .map { (it.javaClass.getMethod("getInternalBlockName").invoke(it) as String) to McPaths.RESOURCE_KEY.desc() }
-                    },
-                    Multiplexers.registerClinitHook(McPaths.BLOCKS, owner, "registerManyBlocks") {
-                        Multiplexers.blockMultiplexers
-                            .map { (it.javaClass.getMethod("getInternalBlockName").invoke(it) as String) to McPaths.BLOCK.desc() }
-                    }
-                )
-            }
+            Multiplexers.registerClinitHook(McPaths.BLOCKS, Type.getInternalName(BlockMultiplexer::class.java), "registerManyBlocks")
         }
 
         @JvmStatic
@@ -186,45 +163,18 @@ class BlockMultiplexer @JvmOverloads constructor(
 
             return block
         }
+
         @Suppress("unused")
         @JvmStatic
         fun registerManyBlocks() {
-            val blocksClass = Class.forName(McPaths.BLOCKS.replace('/', '.'), false, BlockMultiplexer::class.java.classLoader)
-            val blockItemIdsClass = Class.forName(McPaths.BLOCK_ITEM_IDS.replace('/', '.'), false, BlockMultiplexer::class.java.classLoader)
-            val blockIdsClass = Class.forName(McPaths.BLOCK_IDS.replace('/', '.'), false, BlockMultiplexer::class.java.classLoader)
-
             for (m in Multiplexers.blockMultiplexers.map { it as BlockMultiplexer }.distinctBy { it.key }) {
-                val block = if (m.withBlockItem) {
-                    val biId = blockItemIdsClass.getField(m.internalBlockName).get(null) as BlockItemId
+                val id = Identifier.fromNamespaceAndPath(m.namespace, m.name)
+                m.block = if (m.withBlockItem) {
+                    val biId = BlockItemId.create(id, id)
                     registerBlock(biId.block(), biId)
                 } else {
-                    @Suppress("UNCHECKED_CAST")
-                    val bId = blockIdsClass.getField(m.internalBlockName).get(null) as ResourceKey<Block>
-                    registerBlock(bId, null)
+                    registerBlock(ResourceKey.create(Registries.BLOCK, id), null)
                 }
-                blocksClass.getField(m.internalBlockName).set(null, block)
-            }
-        }
-
-        @Suppress("unused")
-        @JvmStatic
-        fun registerBlockItemIds() {
-            val clazz = Class.forName(McPaths.BLOCK_ITEM_IDS.replace('/', '.'), false, BlockMultiplexer::class.java.classLoader)
-            for (m in Multiplexers.blockMultiplexers.map { it as BlockMultiplexer }.distinctBy { it.key }) {
-                if (!m.withBlockItem) continue
-                val id = Identifier.fromNamespaceAndPath(m.namespace, m.name)
-                clazz.getField(m.internalBlockName).set(null, BlockItemId.create(id, id))
-            }
-        }
-
-        @Suppress("unused")
-        @JvmStatic
-        fun registerBlockIds() {
-            val clazz = Class.forName(McPaths.BLOCK_IDS.replace('/', '.'), false, BlockMultiplexer::class.java.classLoader)
-            for (m in Multiplexers.blockMultiplexers.map { it as BlockMultiplexer }.distinctBy { it.key }) {
-                if (m.withBlockItem) continue
-                val id = Identifier.fromNamespaceAndPath(m.namespace, m.name)
-                clazz.getField(m.internalBlockName).set(null, ResourceKey.create(Registries.BLOCK, id))
             }
         }
     }

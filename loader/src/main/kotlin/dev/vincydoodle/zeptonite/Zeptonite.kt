@@ -71,17 +71,10 @@ object Zeptonite {
 
         Multiplexers.register(titleScreenInjection)
 
-        modMetadatas.forEach {
-            entanglementEngine.addModJar(it.jarFile.toURI().toURL())
-            zptout.put("    + ${it.name} (${it.id}) version ${it.version}")
+        modMetadatas.forEach { (val name, val id, val version, val jarFile) ->
+            entanglementEngine.addModJar(jarFile.toURI().toURL())
+            zptout.put("    + $name ($id) version $version")
         }
-
-        modMetadatas.forEach { data ->
-            val modClass = Class.forName(data.entryPoint, true, entanglementEngine)
-            modClass.fields.find { field -> field.name == "INSTANCE" }?.get(null)
-                ?: modClass.getDeclaredConstructor().newInstance()
-        }
-
 
         // Check for fabric
         withFabric = entanglementEngine.findResource("${McPaths.FABRIC_KNOT}.class") != null

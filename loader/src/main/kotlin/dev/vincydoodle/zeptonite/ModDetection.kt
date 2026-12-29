@@ -65,7 +65,6 @@ object ModDetection {
         val environment: String = "*",
         val license: String = "All Rights Reserved",
         val icon: String? = null,
-        val entanglements: List<String> = emptyList(),
         val jarFile: File
     )
 
@@ -99,7 +98,6 @@ object ModDetection {
             environment = metadata.getStringOrNull("environment")?: "*",
             license = metadata.getStringOrNull("license")?: "All Rights Reserved",
             icon = metadata.getStringOrNull("icon"),
-            entanglements = metadata.getStringArray("entanglements"),
             jarFile = jarFile
         )
 

@@ -71,9 +71,8 @@ class ItemMultiplexer(
     val name = itemId.lowercase()
     val key = "$namespace:$name"
 
-    val internalItemName: String by lazy(LazyThreadSafetyMode.NONE) {
-        (if (ZptGlobals.withFabric) "ZPT_" else "") + "${namespace}_${name}".uppercase()
-    }
+    lateinit var item: Item
+
     val internalClassName: String by lazy(LazyThreadSafetyMode.NONE) {
         (blockClassesMap[key]?: McPaths.BLOCK).replace('.', '/')
     }
@@ -83,23 +82,12 @@ class ItemMultiplexer(
     }
 
     companion object {
-        private var hooksRegistered = false
-
         init {
-            if (!hooksRegistered) {
-                hooksRegistered = true
-                val owner = Type.getInternalName(ItemMultiplexer::class.java)
-                Multiplexers.register(
-                    Multiplexers.registerClinitHook(McPaths.ITEM_IDS, owner, "registerItemIds") {
-                        Multiplexers.itemMultiplexers
-                            .map { (it.javaClass.getMethod("getInternalItemName").invoke(it) as String) to McPaths.RESOURCE_KEY.desc() }
-                    },
-                    Multiplexers.registerClinitHook(McPaths.ITEMS, owner, "registerManyItems") {
-                        Multiplexers.itemMultiplexers
-                            .map { (it.javaClass.getMethod("getInternalItemName").invoke(it) as String) to McPaths.ITEM.desc() }
-                    }
-                )
-            }
+            Multiplexers.registerClinitHook(
+                McPaths.ITEMS,
+                Type.getInternalName(ItemMultiplexer::class.java),
+                "registerManyItems"
+            )
         }
 
         @JvmStatic
@@ -142,23 +130,10 @@ class ItemMultiplexer(
 
         @Suppress("unused")
         @JvmStatic
-        fun registerItemIds() {
-            val clazz = Class.forName(McPaths.ITEM_IDS.replace('/', '.'), false, ItemMultiplexer::class.java.classLoader)
+        fun registerManyItems() {
             for (m in Multiplexers.itemMultiplexers.map { it as ItemMultiplexer }.distinctBy { it.key }) {
                 val id = Identifier.fromNamespaceAndPath(m.namespace, m.name)
-                clazz.getField(m.internalItemName).set(null, ResourceKey.create(Registries.ITEM, id))
-            }
-        }
-
-        @Suppress("unused")
-        @JvmStatic
-        fun registerManyItems() {
-            val itemsClass = Class.forName(McPaths.ITEMS.replace('/', '.'), false, ItemMultiplexer::class.java.classLoader)
-            val itemIdsClass = Class.forName(McPaths.ITEM_IDS.replace('/', '.'), false, ItemMultiplexer::class.java.classLoader)
-            for (m in Multiplexers.itemMultiplexers.map { it as ItemMultiplexer }.distinctBy { it.key }) {
-                @Suppress("UNCHECKED_CAST")
-                val id = itemIdsClass.getField(m.internalItemName).get(null) as ResourceKey<Item>
-                itemsClass.getField(m.internalItemName).set(null, registerItem(id))
+                m.item = registerItem(ResourceKey.create(Registries.ITEM, id))
             }
         }
     }
